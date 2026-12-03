@@ -9,6 +9,7 @@ import io.kestra.core.runners.RunContext;
 import java.net.InetSocketAddress;
 import java.net.MalformedURLException;
 import java.net.Proxy;
+import java.net.URI;
 import java.net.URL;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -19,6 +20,7 @@ import java.util.regex.Pattern;
 public final class AlibabaProxy {
     private static final String TEA_RESERVED_CHARACTERS = ":@/?#%";
     private static final Pattern HOST_PATTERN = Pattern.compile("[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+]");
+    private static final String INVALID_ADDRESS = "`proxy.address` must be a host name or an IP address (an IPv6 address between brackets) without scheme, credentials, port or path: use `proxy.port`, `proxy.username` and `proxy.password` for the rest";
     private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile("(?i)([a-z0-9+.-]+://)[^/@\\s]*@");
     // user info without a scheme, as in the JDK "Invalid authority field: user:pass@host:port"; only whitespace-delimited tokens so that ordinary text is left alone
     private static final Pattern BARE_USER_INFO_PATTERN = Pattern.compile("(?<!\\S)[^\\s/@]+@(?=\\S)");
@@ -49,7 +51,7 @@ public final class AlibabaProxy {
 
         // Checked before any credential is attached: a malformed address would otherwise surface in an SDK exception message together with the proxy credentials
         if (!HOST_PATTERN.matcher(rAddress).matches()) {
-            throw new IllegalArgumentException("`proxy.address` must be a host name or an IP address (an IPv6 address between brackets) without scheme, credentials, port or path: use `proxy.port`, `proxy.username` and `proxy.password` for the rest");
+            throw new IllegalArgumentException(INVALID_ADDRESS);
         }
 
         var rType = runContext.render(proxy.getType()).as(Proxy.Type.class).orElse(Proxy.Type.DIRECT);
@@ -64,7 +66,7 @@ public final class AlibabaProxy {
 
         // Same URL Tea parses, minus the credentials, so that whatever the JDK would reject later fails here with a message free of them
         if (!isParsableByTea(rAddress, rPort)) {
-            throw new IllegalArgumentException("`proxy.address` must be a host name or an IP address (an IPv6 address between brackets) without scheme, credentials, port or path: use `proxy.port`, `proxy.username` and `proxy.password` for the rest");
+            throw new IllegalArgumentException(INVALID_ADDRESS);
         }
 
         var rUsername = runContext.render(proxy.getUsername()).as(String.class).filter(value -> !value.isEmpty()).orElse(null);
@@ -116,7 +118,12 @@ public final class AlibabaProxy {
             if (username != null) {
                 throw new IllegalArgumentException("`proxy.username` and `proxy.password` are not supported with `proxy.type: SOCKS` for Function Compute and ECS: use an HTTP proxy");
             }
-            config.setSocks5Proxy("socks5://" + host + ":" + port);
+            var socksUrl = "socks5://" + host + ":" + port;
+            // Tea parses this with java.net.URI, whose getHost() is null for a `_` in the host name: it would then fail in InetSocketAddress with a misleading network error
+            if (URI.create(socksUrl).getHost() == null) {
+                throw new IllegalArgumentException("`proxy.address` cannot contain `_` with `proxy.type: SOCKS` for Function Compute and ECS: use an HTTP proxy or a host name without `_`");
+            }
+            config.setSocks5Proxy(socksUrl);
             return;
         }
 

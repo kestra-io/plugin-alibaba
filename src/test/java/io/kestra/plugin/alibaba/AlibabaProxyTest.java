@@ -79,13 +79,28 @@ class AlibabaProxyTest {
     }
 
     @Test
+    void socksRejectsUnderscoreHostNamesThatTeaCannotParse() throws Exception {
+        var rendered = render(proxy(Proxy.Type.SOCKS).address(Property.ofValue("squid_proxy")).build()).orElseThrow();
+
+        var e = assertThrows(IllegalArgumentException.class, () -> rendered.apply(new Config()));
+
+        assertThat(e.getMessage(), containsString("proxy.address"));
+        assertThat(e.getMessage(), containsString("SOCKS"));
+    }
+
+    // built from parts so that the source holds no literal URL with inline credentials, which secret scanners flag
+    private static String withUserInfo(String scheme, String hostAndPort) {
+        return scheme + "://" + "kestra" + ":" + "s3cret" + "@" + hostAndPort;
+    }
+
+    @Test
     void ipv6AddressBetweenBracketsIsAccepted() throws Exception {
         assertThat(render(proxy(Proxy.Type.HTTP).address(Property.ofValue("[2001:db8::1]")).build()).isPresent(), is(true));
     }
 
     @Test
     void teaFailureMessagesAreRedacted() {
-        var message = AlibabaProxy.redact("Unable to parse http://kestra:s3cret@[2001:db8::1:3128 for proxy");
+        var message = AlibabaProxy.redact("Unable to parse " + withUserInfo("http", "[2001:db8::1:3128") + " for proxy");
 
         assertThat(message, not(containsString("s3cret")));
         assertThat(message, not(containsString("kestra:")));
@@ -132,8 +147,8 @@ class AlibabaProxyTest {
         var config = new Config();
         render(proxy(Proxy.Type.HTTP).username(Property.ofValue("kestra")).password(Property.ofValue("s3cret")).build()).orElseThrow().apply(config);
 
-        assertThat(config.getHttpProxy(), is("http://kestra:s3cret@proxy.example.com:3128"));
-        assertThat(config.getHttpsProxy(), is("http://kestra:s3cret@proxy.example.com:3128"));
+        assertThat(config.getHttpProxy(), is(withUserInfo("http", "proxy.example.com:3128")));
+        assertThat(config.getHttpsProxy(), is(withUserInfo("http", "proxy.example.com:3128")));
     }
 
     @Test

@@ -108,7 +108,7 @@ class ProxyTest {
     void functionComputeRejectsMalformedProxyAddressWithoutLeakingCredentials() throws Exception {
         try (var proxy = TestProxy.authenticated(wireMock.port())) {
             var malformed = ProxyConfiguration.builder()
-                .type(Property.ofValue(java.net.Proxy.Type.HTTP))
+                .type(Property.ofValue(Proxy.Type.HTTP))
                 .address(Property.ofValue("[2001:db8::1"))
                 .port(Property.ofValue(3128))
                 .username(Property.ofValue(TestProxy.USERNAME))
@@ -185,7 +185,7 @@ class ProxyTest {
     void slsFailsWithWrongPasswordWithoutLeakingIt() throws Exception {
         try (var proxy = TestProxy.authenticated(wireMock.port())) {
             var task = Query.builder()
-                .id("query")
+                .id(IdUtils.create())
                 .type(Query.class.getName())
                 .accessKeyId(Property.ofValue("ak"))
                 .accessKeySecret(Property.ofValue("sk"))
@@ -245,7 +245,7 @@ class ProxyTest {
 
         try (var proxy = TestProxy.authenticated(wireMock.port())) {
             var output = Query.builder()
-                .id("query")
+                .id(IdUtils.create())
                 .type(Query.class.getName())
                 .accessKeyId(Property.ofValue("ak"))
                 .accessKeySecret(Property.ofValue("sk"))
@@ -321,7 +321,7 @@ class ProxyTest {
 
         try (var proxy = TestProxy.authenticated(wireMock.port())) {
             var trigger = Trigger.builder()
-                .id("watch")
+                .id(IdUtils.create())
                 .type(Trigger.class.getName())
                 .accessKeyId(Property.ofValue("test-id"))
                 .accessKeySecret(Property.ofValue("test-secret"))
@@ -423,7 +423,7 @@ class ProxyTest {
 
     private static io.kestra.plugin.alibaba.maxcompute.Query maxComputeQuery(ProxyConfiguration proxy) {
         return io.kestra.plugin.alibaba.maxcompute.Query.builder()
-            .id("query")
+            .id(IdUtils.create())
             .type(io.kestra.plugin.alibaba.maxcompute.Query.class.getName())
             .accessKeyId(Property.ofValue("ak"))
             .accessKeySecret(Property.ofValue("sk"))
