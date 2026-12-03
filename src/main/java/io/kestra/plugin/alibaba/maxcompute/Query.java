@@ -19,6 +19,7 @@ import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.FileSerde;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.AccessLevel;
@@ -155,6 +156,10 @@ public class Query extends AbstractConnection implements RunnableTask<Query.Outp
             ? new AliyunAccount(renderedAccessKeyId(runContext), renderedAccessKeySecret(runContext))
             : new StsAccount(renderedAccessKeyId(runContext), renderedAccessKeySecret(runContext), token);
         var odps = new Odps(account);
+        var rProxy = AlibabaProxy.render(runContext, this.proxy);
+        if (rProxy.isPresent()) {
+            odps.getRestClient().setProxy(rProxy.get().toJavaNetProxy());
+        }
         odps.setEndpoint(rEndpoint);
         odps.setDefaultProject(rProject);
         var tunnel = runContext.render(tunnelEndpoint).as(String.class).orElse(null);

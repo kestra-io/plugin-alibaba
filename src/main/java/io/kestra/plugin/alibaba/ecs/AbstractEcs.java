@@ -6,6 +6,7 @@ import com.aliyun.teautil.models.RuntimeOptions;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -59,6 +60,11 @@ public abstract class AbstractEcs extends AbstractConnection {
             config.setEndpoint("ecs." + rRegion + ".aliyuncs.com");
         } else {
             config.setProtocol(rEndpointOverride.getScheme().toLowerCase(Locale.ROOT)).setEndpoint(rEndpointOverride.getAuthority());
+        }
+
+        var rProxy = AlibabaProxy.render(runContext, this.proxy);
+        if (rProxy.isPresent()) {
+            rProxy.get().apply(config);
         }
 
         return new Client(config);

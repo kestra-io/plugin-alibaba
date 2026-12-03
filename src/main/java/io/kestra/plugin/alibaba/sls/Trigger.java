@@ -1,9 +1,11 @@
 package io.kestra.plugin.alibaba.sls;
 
 import com.aliyun.openservices.log.common.Consts;
+import com.aliyun.openservices.log.exception.LogException;
 import com.aliyun.openservices.log.request.GetCursorRequest;
 import com.aliyun.openservices.log.request.PullLogsRequest;
 import com.fasterxml.jackson.core.type.TypeReference;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -22,6 +24,7 @@ import io.kestra.core.storages.kv.KVMetadata;
 import io.kestra.core.storages.kv.KVValueAndMetadata;
 import io.kestra.plugin.alibaba.AbstractConnection;
 import io.kestra.plugin.alibaba.AlibabaConnectionInterface;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -107,6 +110,20 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
     @Schema(title = "Endpoint override")
     @PluginProperty(group = "connection")
     protected Property<String> endpointOverride;
+
+    @Schema(
+        title = "Proxy",
+        description = """
+            Optional proxy used to reach the service, for example an authenticated corporate proxy.
+            Set `type: HTTP` together with `address` and `port`; `type` defaults to `DIRECT`, which is rejected when an `address` is set so that traffic never silently bypasses the proxy.
+            `username` and `password` enable Basic proxy authentication; they are supported for OSS, MNS, SLS, Function Compute and ECS, but not for MaxCompute, which only works with a proxy without authentication.
+            OSS, MNS and SLS only support `HTTP`. For Function Compute and ECS, a username or password containing one of `:@/?#%` is rejected.
+            With wrong proxy credentials, the Function Compute and ECS SDK retries the same credentials about 20 times in one run (task retries multiply that), which can lock the proxy account.
+            """
+    )
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
 
     @NotNull
     @Schema(title = "Project", description = "The SLS project name.")
@@ -210,6 +227,11 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
                 }
                 cursors.put(shardKey, cursor);
             }
+        } catch (LogException e) {
+            if (AlibabaProxy.isSlsAuthFailure(e)) {
+                throw new IllegalStateException("Unable to poll SLS: " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            }
+            throw e;
         } finally {
             client.shutdown();
         }

@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba.sls;
 
+import com.aliyun.openservices.log.exception.LogException;
 import com.aliyun.openservices.log.request.GetLogsRequest;
 import com.aliyun.openservices.log.response.GetLogsResponse;
 import io.kestra.core.models.annotations.Example;
@@ -13,6 +14,7 @@ import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.FileSerde;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -141,6 +143,11 @@ public class Query extends AbstractConnection implements RunnableTask<Query.Outp
         var client = slsClient(runContext);
         try {
             response = client.GetLogs(request);
+        } catch (LogException e) {
+            if (AlibabaProxy.isSlsAuthFailure(e)) {
+                throw new IllegalStateException("Unable to query SLS: " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            }
+            throw e;
         } finally {
             client.shutdown();
         }

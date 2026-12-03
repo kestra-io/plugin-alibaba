@@ -53,7 +53,7 @@ public class CreateBucket extends AbstractOss implements RunnableTask<CreateBuck
                 client.getOss().createBucket(rBucket);
                 runContext.logger().debug("Created bucket oss://{}", rBucket);
             } catch (OSSException | ClientException e) {
-                throw translateBucket(e, "create bucket", rBucket, "write");
+                throw translateBucket(e, client, "create bucket", rBucket, "write");
             }
         }
 

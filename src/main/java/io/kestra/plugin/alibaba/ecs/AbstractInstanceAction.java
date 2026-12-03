@@ -8,6 +8,7 @@ import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -88,10 +89,13 @@ public abstract class AbstractInstanceAction extends AbstractEcs implements Runn
                 e
             );
         } catch (TeaUnretryableException e) {
+            if (AlibabaProxy.isTeaAuthFailure(this.proxy, e)) {
+                throw new IllegalStateException("Unable to " + action() + " instances " + rInstanceIds + " in " + rRegion + ": " + AlibabaProxy.AUTH_FAILURE_HINT, AlibabaProxy.redacted(e));
+            }
             throw new IllegalStateException(
-                "No response to the " + action() + " request for instances " + rInstanceIds + " in " + rRegion + " (" + e.getMessage() + "): " +
+                "No response to the " + action() + " request for instances " + rInstanceIds + " in " + rRegion + " (" + AlibabaProxy.redact(e.getMessage()) + "): " +
                     "the request may already have been accepted, check the instance status before retrying, or raise the task `timeout`",
-                e
+                AlibabaProxy.redacted(e)
             );
         }
     }

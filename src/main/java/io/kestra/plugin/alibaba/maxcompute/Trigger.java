@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba.maxcompute;
 
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -108,6 +109,20 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
     @PluginProperty(group = "connection")
     protected Property<String> endpointOverride;
 
+    @Schema(
+        title = "Proxy",
+        description = """
+            Optional proxy used to reach the service, for example an authenticated corporate proxy.
+            Set `type: HTTP` together with `address` and `port`; `type` defaults to `DIRECT`, which is rejected when an `address` is set so that traffic never silently bypasses the proxy.
+            `username` and `password` enable Basic proxy authentication; they are supported for OSS, MNS, SLS, Function Compute and ECS, but not for MaxCompute, which only works with a proxy without authentication.
+            OSS, MNS and SLS only support `HTTP`. For Function Compute and ECS, a username or password containing one of `:@/?#%` is rejected.
+            With wrong proxy credentials, the Function Compute and ECS SDK retries the same credentials about 20 times in one run (task retries multiply that), which can lock the proxy account.
+            """
+    )
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
+
     @NotNull
     @Schema(title = "Project", description = "MaxCompute project name.")
     @PluginProperty(group = "main")
@@ -160,7 +175,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
             .orElseThrow(() -> new IllegalArgumentException("`sql` is required"));
         var task = Query.builder().id(getId()).type(Query.class.getName())
             .accessKeyId(accessKeyId).accessKeySecret(accessKeySecret).securityToken(securityToken)
-            .region(region).endpointOverride(endpointOverride).project(project)
+            .region(region).endpointOverride(endpointOverride).proxy(proxy).project(project)
             .sql(Property.ofValue(renderedSql)).fetchType(fetchType).tunnelEndpoint(tunnelEndpoint).build();
         var output = task.run(runContext);
         if (output.getSize() == null || output.getSize() == 0) {

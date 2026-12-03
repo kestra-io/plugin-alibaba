@@ -54,6 +54,34 @@ import java.nio.file.StandardCopyOption;
                     key: "landing/{{ inputs.file | fileName }}"
                     from: "{{ inputs.file }}"
                 """
+        ),
+        @Example(
+            title = "Upload a file through an authenticated HTTP proxy",
+            full = true,
+            code = """
+                id: oss_upload_proxy
+                namespace: company.team
+
+                inputs:
+                  - id: file
+                    type: FILE
+
+                tasks:
+                  - id: upload
+                    type: io.kestra.plugin.alibaba.oss.Upload
+                    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+                    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+                    region: cn-hangzhou
+                    bucket: my-bucket
+                    key: "landing/{{ inputs.file | fileName }}"
+                    from: "{{ inputs.file }}"
+                    proxy:
+                      type: HTTP
+                      address: proxy.example.com
+                      port: 3128
+                      username: kestra
+                      password: "{{ secret('PROXY_PASSWORD') }}"
+                """
         )
     }
 )
@@ -103,7 +131,7 @@ public class Upload extends AbstractOss implements RunnableTask<Upload.Output> {
                     .key(rKey)
                     .build();
             } catch (OSSException | ClientException e) {
-                throw translate(e, "upload to", "oss://" + rBucket + "/" + rKey, "write");
+                throw translate(e, client, "upload to", "oss://" + rBucket + "/" + rKey, "write");
             }
         }
     }

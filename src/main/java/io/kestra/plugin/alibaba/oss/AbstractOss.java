@@ -9,6 +9,7 @@ import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -63,12 +64,19 @@ public abstract class AbstractOss extends AbstractConnection {
 
         var configuration = new ClientBuilderConfiguration();
         configuration.setSLDEnabled(rPathStyleAccess);
+        var rProxy = AlibabaProxy.render(runContext, this.proxy);
+        if (rProxy.isPresent()) {
+            rProxy.get().apply(configuration);
+        }
 
-        return new Client(new OSSClientBuilder().build(endpoint, rAccessKeyId, rAccessKeySecret, rSecurityToken, configuration));
+        return new Client(new OSSClientBuilder().build(endpoint, rAccessKeyId, rAccessKeySecret, rSecurityToken, configuration), rProxy.isPresent());
     }
 
-    protected static IOException translate(RuntimeException e, String operation, String target, String access) {
+    protected static IOException translate(RuntimeException e, Client client, String operation, String target, String access) {
         if (e instanceof OSSException ossException) {
+            if (isNotFromOss(ossException)) {
+                return new IOException("Unable to " + operation + " " + target + ": " + notFromOssHint(client), e);
+            }
             return new IOException(
                 "Unable to " + operation + " " + target + " (" + ossException.getErrorCode() + "): check that the bucket and key exist and that the credentials have " + access + " access",
                 e
@@ -76,13 +84,16 @@ public abstract class AbstractOss extends AbstractConnection {
         }
 
         return new IOException(
-            "Unable to " + operation + " " + target + ": check `region` or `endpointOverride` and network access to the OSS endpoint (" + redactUrls(e.getMessage()) + ")",
+            "Unable to " + operation + " " + target + ": check `region`, `endpointOverride` or `proxy` and network access to the OSS endpoint (" + redactUrls(e.getMessage()) + ")",
             e
         );
     }
 
-    protected static IOException translateBucket(RuntimeException e, String operation, String bucket, String access) {
+    protected static IOException translateBucket(RuntimeException e, Client client, String operation, String bucket, String access) {
         if (e instanceof OSSException ossException) {
+            if (isNotFromOss(ossException)) {
+                return new IOException("Unable to " + operation + " oss://" + bucket + ": " + notFromOssHint(client), e);
+            }
             var message = ossException.getErrorMessage();
             var detail = message == null || message.isBlank() ? "" : ": " + message;
             return new IOException(
@@ -91,7 +102,18 @@ public abstract class AbstractOss extends AbstractConnection {
             );
         }
 
-        return translate(e, operation, "oss://" + bucket, access);
+        return translate(e, client, operation, "oss://" + bucket, access);
+    }
+
+    // the SDK reports any non-OSS answer (proxy 407, 403 or 5xx, firewall page, wrong endpoint) as InvalidResponse; a genuine OSS error always carries a RequestId
+    private static boolean isNotFromOss(OSSException e) {
+        return "InvalidResponse".equals(e.getErrorCode()) && e.getRequestId() == null;
+    }
+
+    private static String notFromOssHint(Client client) {
+        return client.isProxied()
+            ? "the response did not come from OSS: check `proxy` (address, port, username and password) or `endpointOverride`"
+            : "the response did not come from OSS: check `endpointOverride`";
     }
 
     private static String redactUrls(String message) {
@@ -100,9 +122,15 @@ public abstract class AbstractOss extends AbstractConnection {
 
     public static final class Client implements AutoCloseable {
         private final OSS oss;
+        private final boolean proxied;
 
-        private Client(OSS oss) {
+        private Client(OSS oss, boolean proxied) {
             this.oss = oss;
+            this.proxied = proxied;
+        }
+
+        boolean isProxied() {
+            return proxied;
         }
 
         public OSS getOss() {

@@ -1,7 +1,6 @@
 package io.kestra.plugin.alibaba.oss;
 
 import com.aliyun.oss.ClientException;
-import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSException;
 import com.aliyun.oss.model.CopyObjectResult;
 import io.kestra.core.models.annotations.Example;
@@ -97,7 +96,7 @@ public class Copy extends AbstractOss implements RunnableTask<Copy.Output> {
 
         String etag;
         try (var client = client(runContext)) {
-            etag = copy(client.getOss(), runContext, rBucket, rKey, rDestinationBucket, rDestinationKey, rDelete);
+            etag = copy(client, runContext, rBucket, rKey, rDestinationBucket, rDestinationKey, rDelete);
         }
 
         return Output.builder()
@@ -107,7 +106,7 @@ public class Copy extends AbstractOss implements RunnableTask<Copy.Output> {
             .build();
     }
 
-    static String copy(OSS oss, RunContext runContext, String bucket, String key, String destinationBucket, String destinationKey, boolean deleteSource) throws IOException {
+    static String copy(Client client, RunContext runContext, String bucket, String key, String destinationBucket, String destinationKey, boolean deleteSource) throws IOException {
         if (bucket.equals(destinationBucket) && key.equals(destinationKey)) {
             throw new IllegalArgumentException("The destination must differ from the source, got: oss://" + bucket + "/" + key);
         }
@@ -117,23 +116,23 @@ public class Copy extends AbstractOss implements RunnableTask<Copy.Output> {
 
         CopyObjectResult result;
         try {
-            var size = oss.getObjectMetadata(bucket, key).getContentLength();
+            var size = client.getOss().getObjectMetadata(bucket, key).getContentLength();
             if (size > MAX_COPY_SIZE) {
                 throw new IllegalArgumentException("Unable to copy " + source + ": it is " + size + " bytes and a single-request copy is limited to 1 GB (" + MAX_COPY_SIZE + " bytes)");
             }
 
-            result = oss.copyObject(bucket, key, destinationBucket, destinationKey);
+            result = client.getOss().copyObject(bucket, key, destinationBucket, destinationKey);
             runContext.logger().debug("Copied {} to {}", source, destination);
         } catch (OSSException | ClientException e) {
-            throw translate(e, "copy", source + " to " + destination, "read and write");
+            throw translate(e, client, "copy", source + " to " + destination, "read and write");
         }
 
         if (deleteSource) {
             try {
-                oss.deleteObject(bucket, key);
+                client.getOss().deleteObject(bucket, key);
                 runContext.logger().debug("Deleted {}", source);
             } catch (OSSException | ClientException e) {
-                throw new IOException("The object was copied to " + destination + " but the source " + source + " could not be deleted and was kept: " + translate(e, "delete", source, "write").getMessage(), e);
+                throw new IOException("The object was copied to " + destination + " but the source " + source + " could not be deleted and was kept: " + translate(e, client, "delete", source, "write").getMessage(), e);
             }
         }
 

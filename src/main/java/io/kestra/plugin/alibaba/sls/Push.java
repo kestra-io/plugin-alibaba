@@ -10,6 +10,7 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -109,6 +110,11 @@ public class Push extends AbstractConnection implements RunnableTask<Push.Output
                     return batch.size();
                 }), 1)
                 .blockLast();
+        } catch (RuntimeException e) {
+            if (AlibabaProxy.isSlsAuthFailure(e)) {
+                throw new IllegalStateException("Unable to push to SLS: " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            }
+            throw e;
         } finally {
             client.shutdown();
         }

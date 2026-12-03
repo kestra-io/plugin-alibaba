@@ -53,7 +53,7 @@ public class DeleteBucket extends AbstractOss implements RunnableTask<DeleteBuck
                 client.getOss().deleteBucket(rBucket);
                 runContext.logger().debug("Deleted bucket oss://{}", rBucket);
             } catch (OSSException | ClientException e) {
-                throw translateBucket(e, "delete bucket", rBucket, "write");
+                throw translateBucket(e, client, "delete bucket", rBucket, "write");
             }
         }
 
