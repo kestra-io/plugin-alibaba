@@ -9,8 +9,6 @@ import io.kestra.core.runners.RunContext;
 import java.net.InetSocketAddress;
 import java.net.MalformedURLException;
 import java.net.Proxy;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -78,12 +76,13 @@ public final class AlibabaProxy {
         return Optional.of(new AlibabaProxy(rType, rAddress, rPort, rUsername, rPassword));
     }
 
+    // No java.net.URI check: it rejects `_` in host names (e.g. a Docker Compose service name) that Tea, HttpClient and InetSocketAddress all accept
+    @SuppressWarnings("deprecation")
     private static boolean isParsableByTea(String address, int port) {
         try {
-            var uri = new URI("http", null, address, port, null, null, null);
             var url = new URL("http://" + address + ":" + port);
-            return uri.getHost() != null && url.getHost() != null && !url.getHost().isEmpty();
-        } catch (URISyntaxException | MalformedURLException e) {
+            return url.getHost() != null && !url.getHost().isEmpty();
+        } catch (MalformedURLException e) {
             return false;
         }
     }

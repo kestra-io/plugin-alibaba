@@ -72,6 +72,13 @@ class AlibabaProxyTest {
     }
 
     @Test
+    void hostNamesWithUnderscoresAreAccepted() throws Exception {
+        for (var address : new String[]{"squid_proxy", "my_proxy.corp.local"}) {
+            assertThat(address, render(proxy(Proxy.Type.HTTP).address(Property.ofValue(address)).build()).isPresent(), is(true));
+        }
+    }
+
+    @Test
     void ipv6AddressBetweenBracketsIsAccepted() throws Exception {
         assertThat(render(proxy(Proxy.Type.HTTP).address(Property.ofValue("[2001:db8::1]")).build()).isPresent(), is(true));
     }
