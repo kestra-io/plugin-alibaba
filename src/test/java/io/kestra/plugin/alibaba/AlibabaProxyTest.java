@@ -60,7 +60,7 @@ class AlibabaProxyTest {
 
     @Test
     void malformedAddressIsRejectedWithoutEchoingCredentials() {
-        for (var address : new String[]{"[2001:db8::1", "http://proxy.example.com", "kestra:s3cret@proxy.example.com", "proxy.example.com/path", "proxy.example.com:3128", "proxy example"}) {
+        for (var address : new String[]{"[2001:db8::1", "http://proxy.example.com", "kestra:s3cret@proxy.example.com", "proxy.example.com/path", "proxy.example.com:3128", "proxy example", "[1]", "[a]", "[:]", "[.]"}) {
             var malformed = proxy(Proxy.Type.HTTP).address(Property.ofValue(address)).username(Property.ofValue("kestra")).password(Property.ofValue("s3cret")).build();
 
             var e = assertThrows(IllegalArgumentException.class, () -> render(malformed), address);
@@ -82,6 +82,15 @@ class AlibabaProxyTest {
 
         assertThat(message, not(containsString("s3cret")));
         assertThat(message, not(containsString("kestra:")));
+    }
+
+    @Test
+    void bareUserInfoIsRedacted() {
+        var message = AlibabaProxy.redact("Invalid authority field: kestra:S3cret@[1]:3128");
+
+        assertThat(message, not(containsString("S3cret")));
+        assertThat(message, not(containsString("kestra")));
+        assertThat(AlibabaProxy.redact("Connection to proxy.example.com:3128 refused"), is("Connection to proxy.example.com:3128 refused"));
     }
 
     @Test

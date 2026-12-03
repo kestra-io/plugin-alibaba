@@ -7,7 +7,11 @@ import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.runners.RunContext;
 
 import java.net.InetSocketAddress;
+import java.net.MalformedURLException;
 import java.net.Proxy;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -18,6 +22,8 @@ public final class AlibabaProxy {
     private static final String TEA_RESERVED_CHARACTERS = ":@/?#%";
     private static final Pattern HOST_PATTERN = Pattern.compile("[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+]");
     private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile("(?i)([a-z0-9+.-]+://)[^/@\\s]*@");
+    // user info without a scheme, as in the JDK "Invalid authority field: user:pass@host:port"; only whitespace-delimited tokens so that ordinary text is left alone
+    private static final Pattern BARE_USER_INFO_PATTERN = Pattern.compile("(?<!\\S)[^\\s/@]+@(?=\\S)");
 
     private final Proxy.Type type;
     private final String host;
@@ -58,6 +64,11 @@ public final class AlibabaProxy {
             throw new IllegalArgumentException("`proxy.port` must be between 1 and 65535 when `proxy.address` is set");
         }
 
+        // Same URL Tea parses, minus the credentials, so that whatever the JDK would reject later fails here with a message free of them
+        if (!isParsableByTea(rAddress, rPort)) {
+            throw new IllegalArgumentException("`proxy.address` must be a host name or an IP address (an IPv6 address between brackets) without scheme, credentials, port or path: use `proxy.port`, `proxy.username` and `proxy.password` for the rest");
+        }
+
         var rUsername = runContext.render(proxy.getUsername()).as(String.class).filter(value -> !value.isEmpty()).orElse(null);
         var rPassword = runContext.render(proxy.getPassword()).as(String.class).filter(value -> !value.isEmpty()).orElse(null);
         if ((rUsername == null) != (rPassword == null)) {
@@ -65,6 +76,16 @@ public final class AlibabaProxy {
         }
 
         return Optional.of(new AlibabaProxy(rType, rAddress, rPort, rUsername, rPassword));
+    }
+
+    private static boolean isParsableByTea(String address, int port) {
+        try {
+            var uri = new URI("http", null, address, port, null, null, null);
+            var url = new URL("http://" + address + ":" + port);
+            return uri.getHost() != null && url.getHost() != null && !url.getHost().isEmpty();
+        } catch (URISyntaxException | MalformedURLException e) {
+            return false;
+        }
     }
 
     public void apply(com.aliyun.oss.ClientConfiguration configuration) {
@@ -153,7 +174,11 @@ public final class AlibabaProxy {
     }
 
     public static String redact(String message) {
-        return message == null ? null : URL_USER_INFO_PATTERN.matcher(message).replaceAll("$1<redacted>@");
+        if (message == null) {
+            return null;
+        }
+        var withoutUrlUserInfo = URL_USER_INFO_PATTERN.matcher(message).replaceAll("$1<redacted>@");
+        return BARE_USER_INFO_PATTERN.matcher(withoutUrlUserInfo).replaceAll("<redacted>@");
     }
 
     public static boolean isSlsAuthFailure(Throwable e) {

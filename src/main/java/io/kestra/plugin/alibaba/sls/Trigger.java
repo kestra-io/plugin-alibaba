@@ -1,7 +1,7 @@
 package io.kestra.plugin.alibaba.sls;
 
-import com.aliyun.openservices.log.exception.LogException;
 import com.aliyun.openservices.log.common.Consts;
+import com.aliyun.openservices.log.exception.LogException;
 import com.aliyun.openservices.log.request.GetCursorRequest;
 import com.aliyun.openservices.log.request.PullLogsRequest;
 import com.fasterxml.jackson.core.type.TypeReference;
