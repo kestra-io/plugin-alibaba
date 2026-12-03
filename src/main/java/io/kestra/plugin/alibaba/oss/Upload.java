@@ -131,7 +131,7 @@ public class Upload extends AbstractOss implements RunnableTask<Upload.Output> {
                     .key(rKey)
                     .build();
             } catch (OSSException | ClientException e) {
-                throw translate(e, "upload to", "oss://" + rBucket + "/" + rKey, "write");
+                throw translate(e, client, "upload to", "oss://" + rBucket + "/" + rKey, "write");
             }
         }
     }

@@ -85,6 +85,45 @@ class ProxyTest {
     }
 
     @Test
+    void ossWithoutProxyDoesNotBlameTheProxyWhenTheResponseIsNotFromOss() throws Exception {
+        wireMock.stubFor(put(urlPathMatching("/my-bucket/?")).willReturn(aResponse().withStatus(502).withBody("bad gateway")));
+
+        var task = CreateBucket.builder()
+            .id(IdUtils.create())
+            .type(CreateBucket.class.getName())
+            .accessKeyId(Property.ofValue("test-id"))
+            .accessKeySecret(Property.ofValue("test-secret"))
+            .endpointOverride(Property.ofValue("http://localhost:" + wireMock.port()))
+            .pathStyleAccess(Property.ofValue(true))
+            .bucket(Property.ofValue("my-bucket"))
+            .build();
+
+        var e = assertThrows(Exception.class, () -> task.run(runContextFactory.of(Map.of())));
+
+        assertThat(e.getMessage(), containsString("endpointOverride"));
+        assertThat(e.getMessage(), not(containsString("proxy")));
+    }
+
+    @Test
+    void functionComputeRejectsMalformedProxyAddressWithoutLeakingCredentials() throws Exception {
+        try (var proxy = TestProxy.authenticated(wireMock.port())) {
+            var malformed = ProxyConfiguration.builder()
+                .type(Property.ofValue(java.net.Proxy.Type.HTTP))
+                .address(Property.ofValue("[2001:db8::1"))
+                .port(Property.ofValue(3128))
+                .username(Property.ofValue(TestProxy.USERNAME))
+                .password(Property.ofValue(TestProxy.PASSWORD))
+                .build();
+
+            var e = assertThrows(Exception.class, () -> invokeTask(malformed).run(runContextFactory.of(Map.of())));
+
+            assertThat(fullMessage(e), containsString("proxy.address"));
+            assertThat(fullMessage(e), not(containsString(TestProxy.PASSWORD)));
+            assertThat(fullMessage(e), not(containsString(TestProxy.USERNAME)));
+        }
+    }
+
+    @Test
     void ossFailsWithWrongPasswordWithoutLeakingIt() throws Exception {
         try (var proxy = TestProxy.authenticated(wireMock.port())) {
             var task = ossTask(proxy.configuration("wrong-password"));

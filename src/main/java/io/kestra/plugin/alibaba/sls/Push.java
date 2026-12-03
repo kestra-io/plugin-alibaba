@@ -1,6 +1,5 @@
 package io.kestra.plugin.alibaba.sls;
 
-import io.kestra.plugin.alibaba.AlibabaProxy;
 import com.aliyun.openservices.log.common.LogItem;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -11,6 +10,7 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;

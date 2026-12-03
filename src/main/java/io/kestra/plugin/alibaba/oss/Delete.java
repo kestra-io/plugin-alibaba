@@ -1,7 +1,6 @@
 package io.kestra.plugin.alibaba.oss;
 
 import com.aliyun.oss.ClientException;
-import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -65,7 +64,7 @@ public class Delete extends AbstractOss implements RunnableTask<Delete.Output> {
         var rKey = required(runContext, this.key, "key");
 
         try (var client = client(runContext)) {
-            remove(client.getOss(), runContext, rBucket, rKey);
+            remove(client, runContext, rBucket, rKey);
         }
 
         return Output.builder()
@@ -73,12 +72,12 @@ public class Delete extends AbstractOss implements RunnableTask<Delete.Output> {
             .build();
     }
 
-    static void remove(OSS oss, RunContext runContext, String bucket, String key) throws IOException {
+    static void remove(Client client, RunContext runContext, String bucket, String key) throws IOException {
         try {
-            oss.deleteObject(bucket, key);
+            client.getOss().deleteObject(bucket, key);
             runContext.logger().debug("Deleted oss://{}/{}", bucket, key);
         } catch (OSSException | ClientException e) {
-            throw translate(e, "delete", "oss://" + bucket + "/" + key, "write");
+            throw translate(e, client, "delete", "oss://" + bucket + "/" + key, "write");
         }
     }
 

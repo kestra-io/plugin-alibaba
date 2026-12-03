@@ -1,7 +1,6 @@
 package io.kestra.plugin.alibaba.oss;
 
 import com.aliyun.oss.ClientException;
-import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSException;
 import com.aliyun.oss.model.ListObjectsV2Request;
 import io.kestra.core.models.annotations.Example;
@@ -97,7 +96,7 @@ public class List extends AbstractOss implements RunnableTask<List.Output> {
 
         Listing listing;
         try (var client = client(runContext)) {
-            listing = list(client.getOss(), rBucket, rPrefix, rDelimiter, rRegexp, rMaxFiles);
+            listing = list(client, rBucket, rPrefix, rDelimiter, rRegexp, rMaxFiles);
         }
 
         listing.warnIfLimited(runContext, rBucket, rMaxFiles);
@@ -115,7 +114,7 @@ public class List extends AbstractOss implements RunnableTask<List.Output> {
         return maxFiles;
     }
 
-    static Listing list(OSS oss, String bucket, String prefix, String delimiter, Pattern regexp, int maxFiles) throws IOException {
+    static Listing list(Client client, String bucket, String prefix, String delimiter, Pattern regexp, int maxFiles) throws IOException {
         var objects = new ArrayList<OssObject>();
         var limited = false;
 
@@ -127,7 +126,7 @@ public class List extends AbstractOss implements RunnableTask<List.Output> {
 
             boolean truncated;
             do {
-                var result = oss.listObjectsV2(request);
+                var result = client.getOss().listObjectsV2(request);
                 for (var summary : result.getObjectSummaries()) {
                     var key = summary.getKey();
                     if (key.endsWith("/") || (regexp != null && !OssRegexp.matches(regexp, key))) {
@@ -144,7 +143,7 @@ public class List extends AbstractOss implements RunnableTask<List.Output> {
                 request.setContinuationToken(result.getNextContinuationToken());
             } while (truncated && !limited);
         } catch (OSSException | ClientException e) {
-            throw translate(e, "list", "oss://" + bucket + "/" + (prefix == null ? "" : prefix), "list");
+            throw translate(e, client, "list", "oss://" + bucket + "/" + (prefix == null ? "" : prefix), "list");
         }
 
         return new Listing(objects, limited);

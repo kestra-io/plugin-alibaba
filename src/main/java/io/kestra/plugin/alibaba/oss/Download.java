@@ -1,7 +1,6 @@
 package io.kestra.plugin.alibaba.oss;
 
 import com.aliyun.oss.ClientException;
-import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -69,7 +68,7 @@ public class Download extends AbstractOss implements RunnableTask<Download.Outpu
         var rKey = required(runContext, this.key, "key");
 
         try (var client = client(runContext)) {
-            var fetched = fetch(client.getOss(), runContext, rBucket, rKey);
+            var fetched = fetch(client, runContext, rBucket, rKey);
 
             return Output.builder()
                 .uri(fetched.uri())
@@ -78,9 +77,9 @@ public class Download extends AbstractOss implements RunnableTask<Download.Outpu
         }
     }
 
-    static Fetched fetch(OSS oss, RunContext runContext, String bucket, String key) throws IOException {
+    static Fetched fetch(Client client, RunContext runContext, String bucket, String key) throws IOException {
         try {
-            var object = oss.getObject(bucket, key);
+            var object = client.getOss().getObject(bucket, key);
 
             var tempFile = runContext.workingDir().createTempFile();
             try (InputStream inputStream = object.getObjectContent()) {
@@ -93,7 +92,7 @@ public class Download extends AbstractOss implements RunnableTask<Download.Outpu
 
             return new Fetched(uri, size);
         } catch (OSSException | ClientException e) {
-            throw translate(e, "download", "oss://" + bucket + "/" + key, "read");
+            throw translate(e, client, "download", "oss://" + bucket + "/" + key, "read");
         }
     }
 

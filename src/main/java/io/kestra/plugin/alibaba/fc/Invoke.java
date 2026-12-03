@@ -190,13 +190,13 @@ public class Invoke extends AbstractConnection implements RunnableTask<Invoke.Ou
         } catch (TeaException e) {
             throw new IllegalStateException(failure(rFunctionName, e.getStatusCode(), e.getCode() + ": " + e.getMessage()), e);
         } catch (TeaUnretryableException e) {
-            if (AlibabaProxy.isTeaAuthFailure(e)) {
-                throw new IllegalStateException("Function Compute invocation of '" + rFunctionName + "' failed: " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            if (AlibabaProxy.isTeaAuthFailure(this.proxy, e)) {
+                throw new IllegalStateException("Function Compute invocation of '" + rFunctionName + "' failed: " + AlibabaProxy.AUTH_FAILURE_HINT, AlibabaProxy.redacted(e));
             }
             throw new IllegalStateException(
-                "Function Compute invocation of '" + rFunctionName + "' got no response (" + e.getMessage() + "): check network access to the endpoint. " +
+                "Function Compute invocation of '" + rFunctionName + "' got no response (" + AlibabaProxy.redact(e.getMessage()) + "): check network access to the endpoint. " +
                     "If the function runs longer than " + rReadTimeout + ", raise the task `timeout` or use `invocationType: ASYNC`",
-                e
+                AlibabaProxy.redacted(e)
             );
         }
     }

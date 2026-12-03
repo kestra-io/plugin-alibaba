@@ -109,9 +109,7 @@ public class Downloads extends AbstractOss implements RunnableTask<Downloads.Out
         var rMaxFiles = List.checkMaxFiles(runContext.render(this.maxFiles).as(Integer.class).orElse(List.DEFAULT_MAX_FILES));
 
         try (var client = client(runContext)) {
-            var oss = client.getOss();
-
-            var listing = List.list(oss, rBucket, rPrefix, null, rRegexp, rMaxFiles);
+            var listing = List.list(client, rBucket, rPrefix, null, rRegexp, rMaxFiles);
             listing.warnIfLimited(runContext, rBucket, rMaxFiles);
 
             if (listing.objects().isEmpty()) {
@@ -133,7 +131,7 @@ public class Downloads extends AbstractOss implements RunnableTask<Downloads.Out
             var failures = new ArrayList<Exception>();
             for (var object : listing.objects()) {
                 try {
-                    var fetched = Download.fetch(oss, runContext, rBucket, object.getKey());
+                    var fetched = Download.fetch(client, runContext, rBucket, object.getKey());
                     downloaded.add(new Downloaded(object, fetched.uri()));
                 } catch (Exception e) {
                     logger.error("Unable to download oss://{}/{}, it is left in place: {}", rBucket, object.getKey(), e.getMessage());
@@ -151,9 +149,9 @@ public class Downloads extends AbstractOss implements RunnableTask<Downloads.Out
                 var actionFailed = false;
                 try {
                     if (rAction == Action.DELETE) {
-                        Delete.remove(oss, runContext, rBucket, key);
+                        Delete.remove(client, runContext, rBucket, key);
                     } else if (rAction == Action.MOVE) {
-                        Copy.copy(oss, runContext, rBucket, key, rMoveToBucket, rMoveToPrefix + key, true);
+                        Copy.copy(client, runContext, rBucket, key, rMoveToBucket, rMoveToPrefix + key, true);
                     }
                 } catch (Exception e) {
                     actionFailed = true;

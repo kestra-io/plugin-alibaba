@@ -69,13 +69,13 @@ public abstract class AbstractOss extends AbstractConnection {
             rProxy.get().apply(configuration);
         }
 
-        return new Client(new OSSClientBuilder().build(endpoint, rAccessKeyId, rAccessKeySecret, rSecurityToken, configuration));
+        return new Client(new OSSClientBuilder().build(endpoint, rAccessKeyId, rAccessKeySecret, rSecurityToken, configuration), rProxy.isPresent());
     }
 
-    protected static IOException translate(RuntimeException e, String operation, String target, String access) {
+    protected static IOException translate(RuntimeException e, Client client, String operation, String target, String access) {
         if (e instanceof OSSException ossException) {
-            if (isProxyRejection(ossException)) {
-                return new IOException("Unable to " + operation + " " + target + ": " + PROXY_REJECTION_HINT, e);
+            if (isNotFromOss(ossException)) {
+                return new IOException("Unable to " + operation + " " + target + ": " + notFromOssHint(client), e);
             }
             return new IOException(
                 "Unable to " + operation + " " + target + " (" + ossException.getErrorCode() + "): check that the bucket and key exist and that the credentials have " + access + " access",
@@ -89,10 +89,10 @@ public abstract class AbstractOss extends AbstractConnection {
         );
     }
 
-    protected static IOException translateBucket(RuntimeException e, String operation, String bucket, String access) {
+    protected static IOException translateBucket(RuntimeException e, Client client, String operation, String bucket, String access) {
         if (e instanceof OSSException ossException) {
-            if (isProxyRejection(ossException)) {
-                return new IOException("Unable to " + operation + " oss://" + bucket + ": " + PROXY_REJECTION_HINT, e);
+            if (isNotFromOss(ossException)) {
+                return new IOException("Unable to " + operation + " oss://" + bucket + ": " + notFromOssHint(client), e);
             }
             var message = ossException.getErrorMessage();
             var detail = message == null || message.isBlank() ? "" : ": " + message;
@@ -102,14 +102,18 @@ public abstract class AbstractOss extends AbstractConnection {
             );
         }
 
-        return translate(e, operation, "oss://" + bucket, access);
+        return translate(e, client, operation, "oss://" + bucket, access);
     }
 
-    private static final String PROXY_REJECTION_HINT = "the response did not come from OSS, the proxy probably rejected the request (407): check `proxy.username` and `proxy.password`";
-
-    // the SDK hides a 407 behind InvalidResponse, but a genuine OSS error always carries a RequestId
-    private static boolean isProxyRejection(OSSException e) {
+    // the SDK reports any non-OSS answer (proxy 407, 403 or 5xx, firewall page, wrong endpoint) as InvalidResponse; a genuine OSS error always carries a RequestId
+    private static boolean isNotFromOss(OSSException e) {
         return "InvalidResponse".equals(e.getErrorCode()) && e.getRequestId() == null;
+    }
+
+    private static String notFromOssHint(Client client) {
+        return client.isProxied()
+            ? "the response did not come from OSS: check `proxy` (address, port, username and password) or `endpointOverride`"
+            : "the response did not come from OSS: check `endpointOverride`";
     }
 
     private static String redactUrls(String message) {
@@ -118,9 +122,15 @@ public abstract class AbstractOss extends AbstractConnection {
 
     public static final class Client implements AutoCloseable {
         private final OSS oss;
+        private final boolean proxied;
 
-        private Client(OSS oss) {
+        private Client(OSS oss, boolean proxied) {
             this.oss = oss;
+            this.proxied = proxied;
+        }
+
+        boolean isProxied() {
+            return proxied;
         }
 
         public OSS getOss() {

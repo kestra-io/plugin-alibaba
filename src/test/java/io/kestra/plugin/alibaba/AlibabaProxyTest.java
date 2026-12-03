@@ -59,6 +59,41 @@ class AlibabaProxyTest {
     }
 
     @Test
+    void malformedAddressIsRejectedWithoutEchoingCredentials() {
+        for (var address : new String[]{"[2001:db8::1", "http://proxy.example.com", "kestra:s3cret@proxy.example.com", "proxy.example.com/path", "proxy.example.com:3128", "proxy example"}) {
+            var malformed = proxy(Proxy.Type.HTTP).address(Property.ofValue(address)).username(Property.ofValue("kestra")).password(Property.ofValue("s3cret")).build();
+
+            var e = assertThrows(IllegalArgumentException.class, () -> render(malformed), address);
+
+            assertThat(e.getMessage(), containsString("proxy.address"));
+            assertThat(e.getMessage(), not(containsString("s3cret")));
+            assertThat(e.getMessage(), not(containsString("kestra")));
+        }
+    }
+
+    @Test
+    void ipv6AddressBetweenBracketsIsAccepted() throws Exception {
+        assertThat(render(proxy(Proxy.Type.HTTP).address(Property.ofValue("[2001:db8::1]")).build()).isPresent(), is(true));
+    }
+
+    @Test
+    void teaFailureMessagesAreRedacted() {
+        var message = AlibabaProxy.redact("Unable to parse http://kestra:s3cret@[2001:db8::1:3128 for proxy");
+
+        assertThat(message, not(containsString("s3cret")));
+        assertThat(message, not(containsString("kestra:")));
+    }
+
+    @Test
+    void teaAuthHintRequiresAProxyWithCredentials() {
+        var redirectLoop = new RuntimeException("Too many follow-up requests: 21");
+
+        assertThat(AlibabaProxy.isTeaAuthFailure(null, redirectLoop), is(false));
+        assertThat(AlibabaProxy.isTeaAuthFailure(proxy(Proxy.Type.HTTP).build(), redirectLoop), is(false));
+        assertThat(AlibabaProxy.isTeaAuthFailure(proxy(Proxy.Type.HTTP).username(Property.ofValue("kestra")).password(Property.ofValue("s3cret")).build(), redirectLoop), is(true));
+    }
+
+    @Test
     void usernameAndPasswordMustBeSetTogether() {
         var onlyUsername = proxy(Proxy.Type.HTTP).username(Property.ofValue("kestra")).build();
         assertThat(assertThrows(IllegalArgumentException.class, () -> render(onlyUsername)).getMessage(), containsString("together"));

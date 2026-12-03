@@ -1,6 +1,5 @@
 package io.kestra.plugin.alibaba.ecs;
 
-import io.kestra.plugin.alibaba.AlibabaProxy;
 import com.aliyun.ecs20140526.Client;
 import com.aliyun.ecs20140526.models.DescribeInstancesRequest;
 import com.aliyun.ecs20140526.models.DescribeInstancesResponseBody;
@@ -17,6 +16,7 @@ import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.FileSerde;
 import io.kestra.core.serializers.JacksonMapper;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -180,7 +180,7 @@ public class List extends AbstractEcs implements RunnableTask<FetchOutput> {
         return count;
     }
 
-    private static DescribeInstancesResponseBody describe(Client client, DescribeInstancesRequest request, RuntimeOptions options, String rRegion) throws Exception {
+    private DescribeInstancesResponseBody describe(Client client, DescribeInstancesRequest request, RuntimeOptions options, String rRegion) throws Exception {
         try {
             return client.describeInstancesWithOptions(request, options).getBody();
         } catch (TeaException e) {
@@ -190,12 +190,12 @@ public class List extends AbstractEcs implements RunnableTask<FetchOutput> {
                 e
             );
         } catch (TeaUnretryableException e) {
-            if (AlibabaProxy.isTeaAuthFailure(e)) {
-                throw new IllegalStateException("Unable to list instances in " + rRegion + ": " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            if (AlibabaProxy.isTeaAuthFailure(this.proxy, e)) {
+                throw new IllegalStateException("Unable to list instances in " + rRegion + ": " + AlibabaProxy.AUTH_FAILURE_HINT, AlibabaProxy.redacted(e));
             }
             throw new IllegalStateException(
-                "No response when listing instances in " + rRegion + " (" + e.getMessage() + "): check network access to the ECS endpoint, or raise the task `timeout`",
-                e
+                "No response when listing instances in " + rRegion + " (" + AlibabaProxy.redact(e.getMessage()) + "): check network access to the ECS endpoint, or raise the task `timeout`",
+                AlibabaProxy.redacted(e)
             );
         }
     }

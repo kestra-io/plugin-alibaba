@@ -9,12 +9,15 @@ import io.kestra.core.runners.RunContext;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Rendered and validated {@link ProxyConfiguration}, applied to the client of each Alibaba Cloud SDK through its own proxy API.
  */
 public final class AlibabaProxy {
     private static final String TEA_RESERVED_CHARACTERS = ":@/?#%";
+    private static final Pattern HOST_PATTERN = Pattern.compile("[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+]");
+    private static final Pattern URL_USER_INFO_PATTERN = Pattern.compile("(?i)([a-z0-9+.-]+://)[^/@\\s]*@");
 
     private final Proxy.Type type;
     private final String host;
@@ -38,6 +41,11 @@ public final class AlibabaProxy {
         var rAddress = runContext.render(proxy.getAddress()).as(String.class).map(String::trim).filter(value -> !value.isEmpty()).orElse(null);
         if (rAddress == null) {
             return Optional.empty();
+        }
+
+        // Checked before any credential is attached: a malformed address would otherwise surface in an SDK exception message together with the proxy credentials
+        if (!HOST_PATTERN.matcher(rAddress).matches()) {
+            throw new IllegalArgumentException("`proxy.address` must be a host name or an IP address (an IPv6 address between brackets) without scheme, credentials, port or path: use `proxy.port`, `proxy.username` and `proxy.password` for the rest");
         }
 
         var rType = runContext.render(proxy.getType()).as(Proxy.Type.class).orElse(Proxy.Type.DIRECT);
@@ -128,9 +136,24 @@ public final class AlibabaProxy {
 
     /**
      * The Tea HTTP client (Function Compute, ECS) retries a 407 until it gives up, so the status never reaches the caller.
+     * The same message comes from a redirect loop, hence the hint is only given when a proxy with credentials is configured.
      */
-    public static boolean isTeaAuthFailure(Throwable e) {
-        return e.getMessage() != null && e.getMessage().contains("Too many follow-up requests");
+    public static boolean isTeaAuthFailure(ProxyConfiguration proxy, Throwable e) {
+        return proxy != null && proxy.getAddress() != null && proxy.getUsername() != null
+            && e.getMessage() != null && e.getMessage().contains("Too many follow-up requests");
+    }
+
+    /**
+     * Copy of a Tea failure whose message cannot carry the user info of a proxy URL.
+     */
+    public static Throwable redacted(Throwable e) {
+        var copy = new IllegalStateException(redact(e.getClass().getSimpleName() + ": " + e.getMessage()));
+        copy.setStackTrace(e.getStackTrace());
+        return copy;
+    }
+
+    public static String redact(String message) {
+        return message == null ? null : URL_USER_INFO_PATTERN.matcher(message).replaceAll("$1<redacted>@");
     }
 
     public static boolean isSlsAuthFailure(Throwable e) {
