@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba.ecs;
 
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import com.aliyun.ecs20140526.Client;
 import com.aliyun.tea.TeaException;
 import com.aliyun.tea.TeaModel;
@@ -88,6 +89,9 @@ public abstract class AbstractInstanceAction extends AbstractEcs implements Runn
                 e
             );
         } catch (TeaUnretryableException e) {
+            if (AlibabaProxy.isTeaAuthFailure(e)) {
+                throw new IllegalStateException("Unable to " + action() + " instances " + rInstanceIds + " in " + rRegion + ": " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            }
             throw new IllegalStateException(
                 "No response to the " + action() + " request for instances " + rInstanceIds + " in " + rRegion + " (" + e.getMessage() + "): " +
                     "the request may already have been accepted, check the instance status before retrying, or raise the task `timeout`",

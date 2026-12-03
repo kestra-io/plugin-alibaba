@@ -94,6 +94,73 @@ class ProxyTest {
             assertThat(proxy.authenticatedRequests(), empty());
             assertThat(proxy.rejectedRequests(), not(empty()));
             assertThat(fullMessage(e), not(containsString("wrong-password")));
+            assertThat(e.getMessage(), containsString("proxy"));
+        }
+    }
+
+    @Test
+    void mnsFailsWithWrongPasswordWithoutLeakingIt() throws Exception {
+        try (var proxy = TestProxy.authenticated(wireMock.port())) {
+            var task = Publish.builder()
+                .id(IdUtils.create())
+                .type(Publish.class.getName())
+                .accessKeyId(Property.ofValue("test-id"))
+                .accessKeySecret(Property.ofValue("test-secret"))
+                .region(Property.ofValue("cn-hangzhou"))
+                .endpointOverride(Property.ofValue(endpoint()))
+                .proxy(proxy.configuration("wrong-password"))
+                .queue(Property.ofValue("orders"))
+                .from(java.util.List.of(Map.of("data", "hello")))
+                .build();
+
+            var e = assertThrows(Exception.class, () -> task.run(runContextFactory.of(Map.of())));
+
+            assertThat(proxy.authenticatedRequests(), empty());
+            assertThat(fullMessage(e), not(containsString("wrong-password")));
+            assertThat(e.getMessage(), containsString("proxy"));
+        }
+    }
+
+    @Test
+    void ecsFailsWithWrongPasswordWithoutLeakingIt() throws Exception {
+        try (var proxy = TestProxy.authenticated(wireMock.port())) {
+            var task = List.builder()
+                .id(IdUtils.create())
+                .type(List.class.getName())
+                .accessKeyId(Property.ofValue("test-id"))
+                .accessKeySecret(Property.ofValue("test-secret"))
+                .region(Property.ofValue("cn-hangzhou"))
+                .endpointOverride(Property.ofValue(endpoint()))
+                .proxy(proxy.configuration("wrong-password"))
+                .build();
+
+            var e = assertThrows(Exception.class, () -> task.run(runContextFactory.of(Map.of())));
+
+            assertThat(proxy.authenticatedRequests(), empty());
+            assertThat(fullMessage(e), not(containsString("wrong-password")));
+            assertThat(e.getMessage(), containsString("proxy"));
+        }
+    }
+
+    @Test
+    void slsFailsWithWrongPasswordWithoutLeakingIt() throws Exception {
+        try (var proxy = TestProxy.authenticated(wireMock.port())) {
+            var task = Query.builder()
+                .id("query")
+                .type(Query.class.getName())
+                .accessKeyId(Property.ofValue("ak"))
+                .accessKeySecret(Property.ofValue("sk"))
+                .endpointOverride(Property.ofValue(endpoint()))
+                .proxy(proxy.configuration("wrong-password"))
+                .project(Property.ofValue("test-project"))
+                .logstore(Property.ofValue("test-logstore"))
+                .build();
+
+            var e = assertThrows(Exception.class, () -> task.run(runContextFactory.of(Map.of())));
+
+            assertThat(proxy.authenticatedRequests(), empty());
+            assertThat(fullMessage(e), not(containsString("wrong-password")));
+            assertThat(e.getMessage(), containsString("proxy"));
         }
     }
 
@@ -178,6 +245,7 @@ class ProxyTest {
 
             assertThat(proxy.authenticatedRequests(), empty());
             assertThat(fullMessage(e), not(containsString("wrong-password")));
+            assertThat(e.getMessage(), containsString("proxy"));
         }
     }
 

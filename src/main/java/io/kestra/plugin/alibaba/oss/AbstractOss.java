@@ -74,6 +74,9 @@ public abstract class AbstractOss extends AbstractConnection {
 
     protected static IOException translate(RuntimeException e, String operation, String target, String access) {
         if (e instanceof OSSException ossException) {
+            if (isProxyRejection(ossException)) {
+                return new IOException("Unable to " + operation + " " + target + ": " + PROXY_REJECTION_HINT, e);
+            }
             return new IOException(
                 "Unable to " + operation + " " + target + " (" + ossException.getErrorCode() + "): check that the bucket and key exist and that the credentials have " + access + " access",
                 e
@@ -88,6 +91,9 @@ public abstract class AbstractOss extends AbstractConnection {
 
     protected static IOException translateBucket(RuntimeException e, String operation, String bucket, String access) {
         if (e instanceof OSSException ossException) {
+            if (isProxyRejection(ossException)) {
+                return new IOException("Unable to " + operation + " oss://" + bucket + ": " + PROXY_REJECTION_HINT, e);
+            }
             var message = ossException.getErrorMessage();
             var detail = message == null || message.isBlank() ? "" : ": " + message;
             return new IOException(
@@ -97,6 +103,13 @@ public abstract class AbstractOss extends AbstractConnection {
         }
 
         return translate(e, operation, "oss://" + bucket, access);
+    }
+
+    private static final String PROXY_REJECTION_HINT = "the response did not come from OSS, the proxy probably rejected the request (407): check `proxy.username` and `proxy.password`";
+
+    // the SDK hides a 407 behind InvalidResponse, but a genuine OSS error always carries a RequestId
+    private static boolean isProxyRejection(OSSException e) {
+        return "InvalidResponse".equals(e.getErrorCode()) && e.getRequestId() == null;
     }
 
     private static String redactUrls(String message) {

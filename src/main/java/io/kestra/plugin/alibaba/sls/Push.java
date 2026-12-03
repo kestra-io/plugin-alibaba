@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba.sls;
 
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import com.aliyun.openservices.log.common.LogItem;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -109,6 +110,11 @@ public class Push extends AbstractConnection implements RunnableTask<Push.Output
                     return batch.size();
                 }), 1)
                 .blockLast();
+        } catch (RuntimeException e) {
+            if (AlibabaProxy.isSlsAuthFailure(e)) {
+                throw new IllegalStateException("Unable to push to SLS: " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            }
+            throw e;
         } finally {
             client.shutdown();
         }

@@ -1,5 +1,7 @@
 package io.kestra.plugin.alibaba.sls;
 
+import com.aliyun.openservices.log.exception.LogException;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import com.aliyun.openservices.log.common.Consts;
 import com.aliyun.openservices.log.request.GetCursorRequest;
 import com.aliyun.openservices.log.request.PullLogsRequest;
@@ -224,6 +226,11 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
                 }
                 cursors.put(shardKey, cursor);
             }
+        } catch (LogException e) {
+            if (AlibabaProxy.isSlsAuthFailure(e)) {
+                throw new IllegalStateException("Unable to poll SLS: " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            }
+            throw e;
         } finally {
             client.shutdown();
         }

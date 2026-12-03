@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba.ecs;
 
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import com.aliyun.ecs20140526.Client;
 import com.aliyun.ecs20140526.models.DescribeInstancesRequest;
 import com.aliyun.ecs20140526.models.DescribeInstancesResponseBody;
@@ -189,6 +190,9 @@ public class List extends AbstractEcs implements RunnableTask<FetchOutput> {
                 e
             );
         } catch (TeaUnretryableException e) {
+            if (AlibabaProxy.isTeaAuthFailure(e)) {
+                throw new IllegalStateException("Unable to list instances in " + rRegion + ": " + AlibabaProxy.AUTH_FAILURE_HINT, e);
+            }
             throw new IllegalStateException(
                 "No response when listing instances in " + rRegion + " (" + e.getMessage() + "): check network access to the ECS endpoint, or raise the task `timeout`",
                 e

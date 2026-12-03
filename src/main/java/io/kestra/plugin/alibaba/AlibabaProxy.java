@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba;
 
+import com.aliyun.openservices.log.exception.LogException;
 import com.aliyun.teaopenapi.models.Config;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
@@ -121,6 +122,24 @@ public final class AlibabaProxy {
                 throw new IllegalArgumentException("`" + property + "` contains a character that Function Compute and ECS cannot send to a proxy (one of `" + TEA_RESERVED_CHARACTERS + "`): use a proxy account without it");
             }
         }
+    }
+
+    public static final String AUTH_FAILURE_HINT = "the proxy rejected the request (407): check `proxy.username` and `proxy.password`";
+
+    /**
+     * The Tea HTTP client (Function Compute, ECS) retries a 407 until it gives up, so the status never reaches the caller.
+     */
+    public static boolean isTeaAuthFailure(Throwable e) {
+        return e.getMessage() != null && e.getMessage().contains("Too many follow-up requests");
+    }
+
+    public static boolean isSlsAuthFailure(Throwable e) {
+        for (var cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof LogException logException && logException.GetHttpCode() == 407) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
