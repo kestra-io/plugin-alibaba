@@ -16,6 +16,7 @@ import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -279,6 +280,10 @@ public class Invoke extends AbstractConnection implements RunnableTask<Invoke.Ou
             var rRegion = rRegion(runContext, this);
             var rAccountId = rAccountId(runContext, this.accountId, "accountId");
             config.setRegionId(rRegion).setEndpoint(rAccountId + "." + rRegion + ".fc.aliyuncs.com");
+        }
+        var rProxy = AlibabaProxy.render(runContext, this.proxy);
+        if (rProxy.isPresent()) {
+            rProxy.get().apply(config);
         }
         return new Client(config);
     }

@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba.oss;
 
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -96,6 +97,19 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
     @PluginProperty(group = "connection")
     protected Property<String> endpointOverride;
 
+    @Schema(
+        title = "Proxy",
+        description = """
+            Optional proxy used to reach the service, for example an authenticated corporate proxy.
+            Set `type: HTTP` together with `address` and `port`; `type` defaults to `DIRECT`, which is rejected when an `address` is set so that traffic never silently bypasses the proxy.
+            `username` and `password` enable Basic proxy authentication; they are supported for OSS, MNS, SLS, Function Compute and ECS, but not for MaxCompute, which only works with a proxy without authentication.
+            OSS, MNS and SLS only support `HTTP`. For Function Compute and ECS, a username or password containing one of `:@/?#%` is rejected.
+            """
+    )
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
+
     @Schema(title = "Bucket", description = "The name of the OSS bucket to poll.")
     @NotNull
     @PluginProperty(group = "main")
@@ -162,6 +176,7 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
             .securityToken(this.securityToken)
             .region(this.region)
             .endpointOverride(this.endpointOverride)
+            .proxy(this.proxy)
             .pathStyleAccess(this.pathStyleAccess)
             .bucket(this.bucket)
             .prefix(this.prefix)

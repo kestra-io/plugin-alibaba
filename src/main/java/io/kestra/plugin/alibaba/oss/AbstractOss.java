@@ -9,6 +9,7 @@ import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.AlibabaProxy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -63,6 +64,10 @@ public abstract class AbstractOss extends AbstractConnection {
 
         var configuration = new ClientBuilderConfiguration();
         configuration.setSLDEnabled(rPathStyleAccess);
+        var rProxy = AlibabaProxy.render(runContext, this.proxy);
+        if (rProxy.isPresent()) {
+            rProxy.get().apply(configuration);
+        }
 
         return new Client(new OSSClientBuilder().build(endpoint, rAccessKeyId, rAccessKeySecret, rSecurityToken, configuration));
     }
@@ -76,7 +81,7 @@ public abstract class AbstractOss extends AbstractConnection {
         }
 
         return new IOException(
-            "Unable to " + operation + " " + target + ": check `region` or `endpointOverride` and network access to the OSS endpoint (" + redactUrls(e.getMessage()) + ")",
+            "Unable to " + operation + " " + target + ": check `region`, `endpointOverride` or `proxy` and network access to the OSS endpoint (" + redactUrls(e.getMessage()) + ")",
             e
         );
     }

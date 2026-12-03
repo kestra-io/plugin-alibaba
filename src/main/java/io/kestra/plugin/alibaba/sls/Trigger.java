@@ -4,6 +4,7 @@ import com.aliyun.openservices.log.common.Consts;
 import com.aliyun.openservices.log.request.GetCursorRequest;
 import com.aliyun.openservices.log.request.PullLogsRequest;
 import com.fasterxml.jackson.core.type.TypeReference;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -107,6 +108,19 @@ public class Trigger extends AbstractTrigger implements PollingTriggerInterface,
     @Schema(title = "Endpoint override")
     @PluginProperty(group = "connection")
     protected Property<String> endpointOverride;
+
+    @Schema(
+        title = "Proxy",
+        description = """
+            Optional proxy used to reach the service, for example an authenticated corporate proxy.
+            Set `type: HTTP` together with `address` and `port`; `type` defaults to `DIRECT`, which is rejected when an `address` is set so that traffic never silently bypasses the proxy.
+            `username` and `password` enable Basic proxy authentication; they are supported for OSS, MNS, SLS, Function Compute and ECS, but not for MaxCompute, which only works with a proxy without authentication.
+            OSS, MNS and SLS only support `HTTP`. For Function Compute and ECS, a username or password containing one of `:@/?#%` is rejected.
+            """
+    )
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
 
     @NotNull
     @Schema(title = "Project", description = "The SLS project name.")

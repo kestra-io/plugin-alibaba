@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba;
 
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 
 public interface AlibabaConnectionInterface {
@@ -12,4 +13,6 @@ public interface AlibabaConnectionInterface {
     Property<String> getRegion();
 
     Property<String> getEndpointOverride();
+
+    ProxyConfiguration getProxy();
 }

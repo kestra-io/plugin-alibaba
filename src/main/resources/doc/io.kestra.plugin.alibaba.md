@@ -12,6 +12,7 @@ Every task needs an AccessKey pair, and a Security Token Service (STS) token whe
 - `region`: the region ID, for example `cn-hangzhou`. Default endpoints are `https://oss-<region>.aliyuncs.com`, `https://service.<region>.maxcompute.aliyun.com/api`, `https://<region>.log.aliyuncs.com`, `https://<accountId>.<region>.fc.aliyuncs.com`, `https://ecs.<region>.aliyuncs.com`, and `https://<accountId>.mns.<region>.aliyuncs.com`. ECS and MNS tasks always require `region`.
 - `accountId`: your Alibaba Cloud account ID, required by Function Compute and MNS unless `endpointOverride` is set.
 - `endpointOverride`: optional URL that replaces the region-derived endpoint. OSS requires https unless `pathStyleAccess` is true. MaxCompute and SLS also accept explicit http URLs for local endpoints. For SLS, specify the full service endpoint, including the project hostname for private endpoints; an explicit port is preserved. Treat it as trusted input, because signed requests and the STS token are sent to it.
+- `proxy`: optional proxy (`type: HTTP`, `address`, `port`, and optionally `username` and `password`) used by every task and trigger. OSS, MNS and SLS only support HTTP proxies. Function Compute and ECS reject a username or password containing `:@/?#%`. MaxCompute supports a proxy without authentication only and fails when `username` or `password` is set. `type` defaults to `DIRECT`, which is rejected when an `address` is set.
 
 Role-based credentials (ECS instance roles and RAM roles) are not supported.
 

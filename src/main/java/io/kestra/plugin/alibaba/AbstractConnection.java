@@ -8,6 +8,7 @@ import com.aliyun.openservices.log.http.comm.DefaultServiceClient;
 import com.aliyun.openservices.log.http.comm.RequestMessage;
 import com.aliyun.openservices.log.http.comm.ResponseMessage;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Task;
@@ -56,6 +57,19 @@ public abstract class AbstractConnection extends Task implements AlibabaConnecti
     @Schema(title = "Endpoint override", description = "Custom http or https endpoint URL. When set, it takes precedence over the endpoint derived from `region`.")
     @PluginProperty(group = "connection")
     protected Property<String> endpointOverride;
+
+    @Schema(
+        title = "Proxy",
+        description = """
+            Optional proxy used to reach the service, for example an authenticated corporate proxy.
+            Set `type: HTTP` together with `address` and `port`; `type` defaults to `DIRECT`, which is rejected when an `address` is set so that traffic never silently bypasses the proxy.
+            `username` and `password` enable Basic proxy authentication; they are supported for OSS, MNS, SLS, Function Compute and ECS, but not for MaxCompute, which only works with a proxy without authentication.
+            OSS, MNS and SLS only support `HTTP`. For Function Compute and ECS, a username or password containing one of `:@/?#%` is rejected.
+            """
+    )
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
 
     public static String required(RunContext runContext, Property<String> property, String name) throws IllegalVariableEvaluationException {
         return runContext.render(property).as(String.class).filter(value -> !value.isBlank())
@@ -142,6 +156,10 @@ public abstract class AbstractConnection extends Task implements AlibabaConnecti
             throw new IllegalArgumentException("`endpointOverride` must be an http or https service endpoint");
         }
         var configuration = new ClientConfiguration();
+        var rProxy = AlibabaProxy.render(runContext, connection.getProxy());
+        if (rProxy.isPresent()) {
+            rProxy.get().apply(configuration);
+        }
         var transport = new DefaultServiceClient(configuration) {
             @Override
             public ResponseMessage sendRequest(RequestMessage request, String charset) throws ServiceException, ClientException {

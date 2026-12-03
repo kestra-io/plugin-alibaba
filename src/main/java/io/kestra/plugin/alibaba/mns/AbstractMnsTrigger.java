@@ -1,5 +1,6 @@
 package io.kestra.plugin.alibaba.mns;
 
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.AbstractTrigger;
@@ -47,6 +48,19 @@ public abstract class AbstractMnsTrigger extends AbstractTrigger implements Alib
     protected Property<String> endpointOverride;
 
     @Schema(
+        title = "Proxy",
+        description = """
+            Optional proxy used to reach the service, for example an authenticated corporate proxy.
+            Set `type: HTTP` together with `address` and `port`; `type` defaults to `DIRECT`, which is rejected when an `address` is set so that traffic never silently bypasses the proxy.
+            `username` and `password` enable Basic proxy authentication; they are supported for OSS, MNS, SLS, Function Compute and ECS, but not for MaxCompute, which only works with a proxy without authentication.
+            OSS, MNS and SLS only support `HTTP`. For Function Compute and ECS, a username or password containing one of `:@/?#%` is rejected.
+            """
+    )
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
+
+    @Schema(
         title = "Account ID",
         description = "The Alibaba Cloud account ID, used to derive the default endpoint `https://<accountId>.mns.<region>.aliyuncs.com`. Not needed when `endpointOverride` is set."
     )
@@ -88,6 +102,7 @@ public abstract class AbstractMnsTrigger extends AbstractTrigger implements Alib
             .securityToken(this.securityToken)
             .region(this.region)
             .endpointOverride(this.endpointOverride)
+            .proxy(this.proxy)
             .accountId(this.accountId)
             .queue(this.queue)
             .serdeType(this.serdeType)
