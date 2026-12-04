@@ -50,7 +50,7 @@ dependencies {
     compileOnly group: "io.kestra", name: "core", version: kestraVersion
     compileOnly group: "io.kestra", name: "script", version: kestraVersion
 
-    implementation("com.aliyun.odps:odps-sdk-core:0.61.2-public") {
+    implementation("com.aliyun.odps:odps-sdk-core:0.62.0-public") {
         exclude group: "com.squareup.okhttp3"
         exclude group: "org.codehaus.jackson"
         exclude group: "commons-logging"
@@ -64,7 +64,7 @@ dependencies {
 
     implementation "com.aliyun.openservices:aliyun-log:0.6.166"
     implementation "com.aliyun:fc20230330:4.8.4"
-    implementation "com.aliyun:ecs20140526:8.11.8"
+    implementation "com.aliyun:ecs20140526:8.12.0"
     implementation("com.aliyun.mns:aliyun-sdk-mns:2.0.0") {
         exclude group: "org.json", module: "json"
         exclude group: "org.jacoco", module: "org.jacoco.agent"
