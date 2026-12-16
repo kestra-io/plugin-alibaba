@@ -1,6 +1,6 @@
 # Alibaba Cloud icon sources
 
-The parent plugin icon and OSS subgroup icon come from upstream commit `fbbad5a` (PR #13), where maintainers selected the Alibaba logo. This contribution preserves those upstream assets.
+The parent plugin icon and OSS subgroup icon come from upstream commit `fbbad5a` (PR #13), where maintainers selected the Alibaba logo. The EMR Serverless Spark subgroup reuses `plugin-icon.svg` unchanged.
 
 The MaxCompute, SLS, Function Compute, ECS and MNS subgroup icons use original glyph outlines from Alibaba Cloud's own product icon font, linked by its public product pages:
 

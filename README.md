@@ -45,6 +45,7 @@
 - SLS: `Query` searches logs, `Push` ingests structured data, and `Trigger` consumes new logs with persisted shard cursors.
 - Function Compute: `Invoke` calls a serverless function synchronously or asynchronously.
 - ECS: `List` lists instances, and `Start`, `Stop` and `Reboot` change their state.
+- EMR Serverless Spark tasks submit SQL, JAR and PySpark jobs, monitor or cancel runs, list executors and save logs to Kestra internal storage.
 - MNS: `Publish` and `Consume` send and receive queue messages; `Trigger` and `RealtimeTrigger` start flows when messages arrive.
 
 See [plugin documentation](src/main/resources/doc/io.kestra.plugin.alibaba.md) for connection options and examples.
@@ -69,6 +70,12 @@ tasks:
     key: "landing/{{ inputs.file | fileName }}"
     from: "{{ inputs.file }}"
 ```
+
+### Preview an EMR Serverless Spark job
+
+The [example flow](src/test/resources/flows/emr-serverless-spark.yaml) uses an existing workspace. Set `ALIBABA_ACCESS_KEY_ID` and `ALIBABA_ACCESS_KEY_SECRET` in Kestra, change the region if needed, and supply the workspace ID. The first run previews the default queue, template and resources. Set `preview` to `false` to run a billable `SELECT 1` and collect logs.
+
+Open the monitor's **Outputs** for the temporary Spark UI link when available. Set `includeWebUI: false` if viewers should not receive a token. Signed driver log links are off by default. See [EMR Serverless Spark](src/main/resources/doc/io.kestra.plugin.alibaba.md#emr-serverless-spark) for permissions, Spark configuration and log retention.
 
 ## Running Kestra locally with this plugin
 

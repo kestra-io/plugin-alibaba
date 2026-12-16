@@ -1,6 +1,6 @@
 # How to use the Alibaba Cloud plugin
 
-This plugin integrates Kestra flows with Alibaba Cloud. It covers OSS file transfers, MaxCompute SQL, Simple Log Service (SLS) log ingestion, queries, and polling triggers, Function Compute (FC) invocations, Elastic Compute Service (ECS) instances, and Message Service (MNS) queues. See the [OSS Java SDK reference](https://www.alibabacloud.com/help/en/oss/developer-reference/oss-java-sdk/) for the underlying API.
+This plugin integrates Kestra flows with Alibaba Cloud. It covers OSS file transfers, MaxCompute SQL, Simple Log Service (SLS) log ingestion, queries, and polling triggers, Function Compute (FC) invocations, Elastic Compute Service (ECS) instances, Message Service (MNS) queues, and EMR Serverless Spark jobs. See the [OSS Java SDK reference](https://www.alibabacloud.com/help/en/oss/developer-reference/oss-java-sdk/) for the underlying API.
 
 ## Authentication
 
@@ -9,10 +9,10 @@ Every task needs an AccessKey pair, and a Security Token Service (STS) token whe
 - `accessKeyId`: the AccessKey ID.
 - `accessKeySecret`: the AccessKey secret.
 - `securityToken`: optional STS token.
-- `region`: the region ID, for example `cn-hangzhou`. Default endpoints are `https://oss-<region>.aliyuncs.com`, `https://service.<region>.maxcompute.aliyun.com/api`, `https://<region>.log.aliyuncs.com`, `https://<accountId>.<region>.fc.aliyuncs.com`, `https://ecs.<region>.aliyuncs.com`, and `https://<accountId>.mns.<region>.aliyuncs.com`. ECS and MNS tasks always require `region`.
+- `region`: the region ID, for example `cn-hangzhou`. Default endpoints are `https://oss-<region>.aliyuncs.com`, `https://service.<region>.maxcompute.aliyun.com/api`, `https://<region>.log.aliyuncs.com`, `https://<accountId>.<region>.fc.aliyuncs.com`, `https://ecs.<region>.aliyuncs.com`, and `https://<accountId>.mns.<region>.aliyuncs.com`. ECS, EMR and MNS tasks always require `region`.
 - `accountId`: your Alibaba Cloud account ID, required by Function Compute and MNS unless `endpointOverride` is set.
 - `endpointOverride`: optional URL that replaces the region-derived endpoint. OSS requires https unless `pathStyleAccess` is true. MaxCompute and SLS also accept explicit http URLs for local endpoints. For SLS, specify the full service endpoint, including the project hostname for private endpoints; an explicit port is preserved. Treat it as trusted input, because signed requests and the STS token are sent to it.
-- `proxy`: optional proxy (`type: HTTP`, `address`, `port`, and optionally `username` and `password`) used by every task and trigger. OSS, MNS and SLS only support HTTP proxies. Function Compute and ECS reject a username or password containing `:@/?#%`. MaxCompute supports a proxy without authentication only and fails when `username` or `password` is set. `type` defaults to `DIRECT`, which is rejected when an `address` is set. With wrong proxy credentials, the Function Compute and ECS SDK retries the same credentials about 20 times in one run (task retries multiply that), which can lock the proxy account.
+- `proxy`: optional proxy (`type: HTTP`, `address`, `port`, and optionally `username` and `password`) used by every task and trigger. OSS, MNS and SLS only support HTTP proxies. Function Compute, ECS and EMR reject a username or password containing `:@/?#%`. MaxCompute supports a proxy without authentication only and fails when `username` or `password` is set. `type` defaults to `DIRECT`, which is rejected when an `address` is set. With wrong proxy credentials, the Function Compute, ECS and EMR SDK retries the same credentials about 20 times in one run (task retries multiply that), which can lock the proxy account.
 
 Role-based credentials (ECS instance roles and RAM roles) are not supported.
 
@@ -261,6 +261,95 @@ Reboots running instances.
 - Outputs: `requestId`, `instances`.
 
 If one instance of a `Start`, `Stop` or `Reboot` batch is rejected, the task fails and logs which instances were accepted, since the API has already acted on them.
+
+### EMR Serverless Spark
+
+Use the `io.kestra.plugin.alibaba.emr` tasks with an existing workspace. Set `region`, `workspaceId`, `accessKeyId`, `accessKeySecret` and, for temporary credentials, `securityToken`. The default endpoint is `https://emr-serverless-spark.<region>.aliyuncs.com`. With `endpointOverride`, supply a trusted HTTPS origin without a path, credentials or query string. Plain HTTP is accepted only on loopback for testing.
+
+The [EMR Serverless Spark API reference](https://www.alibabacloud.com/help/en/emr/emr-serverless-spark/developer-reference/api-emr-serverless-spark-2023-08-08-overview) lists available operations. Grant only the operations used by the flow and ensure the caller has access to the workspace and queue.
+
+| Task | What it does | EMR operations |
+| --- | --- | --- |
+| `SubmitJobRun` | Preview the effective settings or run a Spark job | StartJobRun, optionally GetTemplate, ListTemplate, ListWorkspaceQueues, GetJobRun and CancelJobRun |
+| `GetJobRun` | Fetch the current state and refresh optional UI links | GetJobRun |
+| `WaitForJobRun` | Wait for an existing job without submitting it again | GetJobRun, optionally CancelJobRun |
+| `CancelJobRun` | Check the state and request cancellation once | GetJobRun and CancelJobRun |
+| `ListJobRuns` | List jobs by name, queue, state or tag | ListJobRuns |
+| `ListJobExecutors` | List driver and executor metrics and get executor IDs | ListJobExecutors |
+| `GetJobLogs` | Retrieve a single driver or executor log stream | ListExecutorLogs and ListLogContents |
+| `CollectJobLogs` | Collect multiple streams into separate files | ListExecutorLogs, ListLogContents and optionally ListJobExecutors |
+
+#### Preview, submit and monitor
+
+Start with a read-only preview. To run the SQL, set `dryRun` to `false`. A submitted job consumes compute resources.
+
+```yaml
+id: preview_serverless_spark
+namespace: company.team
+
+tasks:
+  - id: submit
+    type: io.kestra.plugin.alibaba.emr.SubmitJobRun
+    region: cn-hangzhou
+    workspaceId: w-example
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    sql: SELECT 1
+    dryRun: true
+    executionTimeoutSeconds: 600
+    timeout: PT12M
+```
+
+- The preview returns `state: Preview`, the resolved queue, template, engine version and resource settings. It does not create a job or validate the SQL against Spark.
+- Set either `templateBizId` or `templateName` to select a template. Otherwise, the task looks up the workspace default unless `enableTemplate: false`. A missing default is allowed. An explicit missing or ambiguous template fails the task. Set `resourceQueueId` to choose a queue. Otherwise the task looks up the first named development queue, falling back to `dev_queue` on an empty list.
+- Dedicated properties such as `driverMemory` override `sparkConf`, followed by `sparkSubmitParameters`, template values and built-in defaults. Driver and executor sizes default to one core and 4 GiB each. The parser handles Spark options such as `--class`, `--conf`, `--executor-memory`, `--num-executors` and `--py-files` without a shell. Pass application arguments in `entryPointArguments`.
+- For a file, replace `sql` with an `entryPoint` in OSS ending in `.sql`, `.py` or `.jar`. A JAR can specify `mainClass`. Prepare the file in OSS first. The running Spark job must be able to read it. For inline SQL, `sqlDefines` substitutes strings into `${name}` placeholders. Use only trusted values. For SQL files the values are passed as Hive variables.
+- Submission waits by default. For asynchronous execution set `waitForCompletion: false` and pass `{{ outputs.submit.jobRunId }}` to another task. A waiter fails on Failed, Cancelled or CancelFailed. Use `GetJobRun` to inspect any state without failing the flow. Set `executionTimeoutSeconds` to cap remote runtime and a longer Kestra `timeout` for a synchronous task.
+- On kill or timeout the submitter requests cancellation by default while it owns the job. A separate waiter leaves the job running unless `cancelOnKill: true`. After an asynchronous submission, stopping the flow between tasks does not automatically cancel the remote job. A state of Cancelling means the request is pending. Check again until Cancelled.
+- Use Kestra's task retry policy for transient failures. For a task run with execution and task run IDs, the default `clientToken` stays the same across attempts. A new execution uses a new token. Check the previous job before starting a new execution if submission was interrupted.
+- Both list tasks return one page with up to 100 results (20 by default). Pass `nextToken` to continue. `FETCH` returns `jobRuns` or `executors`, `FETCH_ONE` returns `row`, `STORE` returns an ION file `uri`, and `NONE` returns page metadata. The executor list also returns `executorIds` for FETCH, excluding the driver.
+
+#### Spark UI and log files
+
+Use the following read-only flow to inspect an existing job. By default, `GetJobRun`, `WaitForJobRun` and synchronous `SubmitJobRun` return a temporary Spark UI or History Server link when EMR provides one. Anyone who can read the execution outputs can copy the token. Set `includeWebUI: false` on each relevant task to omit this link and remove any positive `waitForWebUI` duration.
+
+```yaml
+id: inspect_serverless_spark
+namespace: company.team
+inputs:
+  - id: job
+    type: STRING
+
+tasks:
+  - id: inspect
+    type: io.kestra.plugin.alibaba.emr.GetJobRun
+    region: cn-hangzhou
+    workspaceId: w-example
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    jobRunId: "{{ inputs.job }}"
+    waitForWebUI: PT30S
+
+  - id: logs
+    type: io.kestra.plugin.alibaba.emr.CollectJobLogs
+    region: cn-hangzhou
+    workspaceId: w-example
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    jobRunId: "{{ inputs.job }}"
+    maxExecutors: 1
+    maxBytes: 1048576
+```
+
+Open **Outputs** in Kestra and select `webUI`. For asynchronous submissions, use `GetJobRun` with the returned job run ID to get the live link or refresh an expired link. A preview or an asynchronous submission does not poll for a UI.
+
+- Set `includeSignedLogUrls: true` to receive temporary live driver log URLs. They are off by default. Unsigned OSS log paths, console links and files collected by log tasks are independent of this setting.
+- The legacy `includeSignedUrls` property sets both options when supplied. Each explicit new property overrides its own part of that setting.
+- The plugin keeps temporary links out of its log messages. Built-in console links require a separate Alibaba Cloud login and are omitted on custom endpoints.
+
+`GetJobLogs` returns a file `uri`. `CollectJobLogs` exposes nonempty files under `files`. Reference driver output with `{{ outputs.logs.files['driver-stdout.log'] }}`. It collects only the driver by default. Select up to 20 executors with `executorIds` or `maxExecutors`. Supported streams are `stdout`, `stderr`, `log4j` (alias `syslog`) and `startup`. The default per-stream limit is 1 MiB, with a maximum of 16 MiB per stream and 64 MiB per collection. Check `missing`, `empty`, `truncated` and `skipped` before treating a snapshot as complete.
+
+EMR may take time to publish archived files. Set `requireLogs: true` and configure retries on the log task to wait for at least one nonempty file. Place collection in a guarded `finally` block to collect logs after a job fails. Raw logs can contain sensitive data. Restrict access to internal storage and apply the appropriate execution and file retention policy.
 
 ### MNS message bodies and delivery
 

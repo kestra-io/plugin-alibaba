@@ -9,6 +9,8 @@ import io.kestra.core.services.FlowService;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,6 +63,26 @@ class FlowValidationTest {
         for (var type : List.of(io.kestra.plugin.alibaba.maxcompute.Query.class,
             io.kestra.plugin.alibaba.maxcompute.Trigger.class, io.kestra.plugin.alibaba.sls.Query.class,
             io.kestra.plugin.alibaba.sls.Push.class, io.kestra.plugin.alibaba.sls.Trigger.class)) {
+            for (var example : type.getAnnotation(Plugin.class).examples()) {
+                validate(String.join("\n", example.code()));
+            }
+        }
+    }
+
+    @Test
+    void emrServerlessSparkFlowValidates() throws IOException {
+        try (var flow = getClass().getResourceAsStream("/flows/emr-serverless-spark.yaml")) {
+            validate(new String(flow.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void allEmrPluginExamplesValidate() {
+        for (var type : List.of(io.kestra.plugin.alibaba.emr.SubmitJobRun.class,
+            io.kestra.plugin.alibaba.emr.GetJobRun.class, io.kestra.plugin.alibaba.emr.WaitForJobRun.class,
+            io.kestra.plugin.alibaba.emr.CancelJobRun.class, io.kestra.plugin.alibaba.emr.ListJobRuns.class,
+            io.kestra.plugin.alibaba.emr.ListJobExecutors.class, io.kestra.plugin.alibaba.emr.GetJobLogs.class,
+            io.kestra.plugin.alibaba.emr.CollectJobLogs.class)) {
             for (var example : type.getAnnotation(Plugin.class).examples()) {
                 validate(String.join("\n", example.code()));
             }

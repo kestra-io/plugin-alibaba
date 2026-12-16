@@ -1,0 +1,51 @@
+id: emr_serverless_spark
+namespace: company.team
+
+inputs:
+  - id: workspace
+    type: STRING
+  - id: preview
+    type: BOOL
+    defaults: true
+
+tasks:
+  - id: submit
+    type: io.kestra.plugin.alibaba.emr.SubmitJobRun
+    region: cn-hangzhou
+    workspaceId: "{{ inputs.workspace }}"
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    name: kestra-spark-sql
+    sql: SELECT 1
+    dryRun: "{{ inputs.preview }}"
+    waitForCompletion: false
+    executionTimeoutSeconds: 600
+    driverCores: 1
+    executorCores: 1
+    sparkSubmitParameters: --driver-memory 4g --executor-memory 4g --num-executors 1
+    sparkConf:
+      spark.dynamicAllocation.enabled: "false"
+
+  - id: monitor
+    type: io.kestra.plugin.alibaba.emr.WaitForJobRun
+    region: cn-hangzhou
+    workspaceId: "{{ inputs.workspace }}"
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    runIf: "{{ outputs.submit.jobRunId is defined }}"
+    jobRunId: "{{ outputs.submit.jobRunId }}"
+    cancelOnKill: true
+    timeout: PT12M
+
+finally:
+  - id: logs
+    type: io.kestra.plugin.alibaba.emr.CollectJobLogs
+    region: cn-hangzhou
+    workspaceId: "{{ inputs.workspace }}"
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    runIf: "{{ outputs.submit.jobRunId is defined }}"
+    jobRunId: "{{ outputs.submit.jobRunId }}"
+    maxExecutors: 1
+    maxBytes: 1048576
+    allowFailure: true
