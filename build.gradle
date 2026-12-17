@@ -83,6 +83,10 @@ dependencies {
         implementation("at.yawk.lz4:lz4-java:1.15.0") {
             because "Fixes the compression advisories affecting the SDK's LZ4 default"
         }
+        implementation("com.alibaba:fastjson") {
+            version { rejectAll() }
+            because "SEC-2759 (CVE-2026-16723): fastjson 1.x must not come back through a dependency bump; pick an SDK variant without it"
+        }
     }
 }
 
