@@ -62,7 +62,8 @@ dependencies {
         exclude group: "org.apache.arrow", module: "arrow-memory-netty"
     }
 
-    implementation "com.aliyun.openservices:aliyun-log:0.6.167"
+    // SEC-2759 (CVE-2026-16723): the non-fastjson variant parses JSON with Gson, so com.alibaba:fastjson is no longer pulled in.
+    implementation "com.aliyun.openservices:aliyun-log:0.6.168-non-fastjson.1"
     implementation "com.aliyun:fc20230330:4.8.4"
     implementation "com.aliyun:ecs20140526:8.12.0"
     implementation("com.aliyun.mns:aliyun-sdk-mns:2.0.0") {
@@ -81,6 +82,10 @@ dependencies {
     constraints {
         implementation("at.yawk.lz4:lz4-java:1.15.0") {
             because "Fixes the compression advisories affecting the SDK's LZ4 default"
+        }
+        implementation("com.alibaba:fastjson") {
+            version { rejectAll() }
+            because "SEC-2759 (CVE-2026-16723): fastjson 1.x must not come back through a dependency bump; pick an SDK variant without it"
         }
     }
 }
@@ -231,7 +236,6 @@ shadowJar {
     relocate "com.aliyun.credentials", "io.kestra.plugin.alibaba.shaded.credentials"
     relocate "org.apache.arrow", "io.kestra.plugin.alibaba.shaded.arrow"
     relocate "com.google.protobuf", "io.kestra.plugin.alibaba.shaded.protobuf"
-    relocate "com.alibaba.fastjson", "io.kestra.plugin.alibaba.shaded.fastjson"
     relocate "org.apache.http", "io.kestra.plugin.alibaba.shaded.http"
     relocate "org.apache.hc", "io.kestra.plugin.alibaba.shaded.hc"
     relocate "org.simpleframework", "io.kestra.plugin.alibaba.shaded.simpleframework"

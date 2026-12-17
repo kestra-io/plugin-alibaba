@@ -1,6 +1,7 @@
 package io.kestra.plugin.alibaba.sls;
 
 import com.aliyun.openservices.log.common.Logs;
+import com.aliyun.openservices.log.exception.LogException;
 import com.aliyun.openservices.log.util.LZ4Encoder;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
@@ -124,6 +125,19 @@ class SlsTest {
         assertThrows(IllegalArgumentException.class, () -> query(FetchType.FETCH).from(Property.ofValue("invalid")).build().run(rc));
         stubQuery("Incomplete");
         assertThrows(IllegalStateException.class, () -> query(FetchType.FETCH).build().run(rc));
+    }
+
+    @Test
+    void queryErrorResponseSurfacesSlsErrorCodeAndMessage() {
+        server.stubFor(post(urlPathEqualTo("/logstores/test-logstore/logs"))
+            .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                .withHeader("x-log-requestid", "req-err")
+                .withBody("{\"errorCode\":\"ProjectNotExist\",\"errorMessage\":\"The project does not exist\"}")));
+        var rc = runContextFactory.of(Map.of());
+        var error = assertThrows(LogException.class, () -> query(FetchType.FETCH).build().run(rc));
+        assertEquals("ProjectNotExist", error.GetErrorCode());
+        assertEquals("The project does not exist", error.GetErrorMessage());
+        assertEquals(400, error.GetHttpCode());
     }
 
     private void stubPush() {
