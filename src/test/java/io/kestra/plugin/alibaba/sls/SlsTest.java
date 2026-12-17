@@ -134,16 +134,10 @@ class SlsTest {
                 .withHeader("x-log-requestid", "req-err")
                 .withBody("{\"errorCode\":\"ProjectNotExist\",\"errorMessage\":\"The project does not exist\"}")));
         var rc = runContextFactory.of(Map.of());
-        var error = assertThrows(Exception.class, () -> query(FetchType.FETCH).build().run(rc));
-        var messages = new StringBuilder();
-        for (Throwable t = error; t != null; t = t.getCause()) {
-            messages.append(t).append(' ');
-            if (t instanceof LogException le) {
-                messages.append(le.GetErrorCode()).append(' ').append(le.GetErrorMessage()).append(' ');
-            }
-        }
-        assertTrue(messages.toString().contains("ProjectNotExist"), messages.toString());
-        assertTrue(messages.toString().contains("The project does not exist"), messages.toString());
+        var error = assertThrows(LogException.class, () -> query(FetchType.FETCH).build().run(rc));
+        assertEquals("ProjectNotExist", error.GetErrorCode());
+        assertEquals("The project does not exist", error.GetErrorMessage());
+        assertEquals(400, error.GetHttpCode());
     }
 
     private void stubPush() {
