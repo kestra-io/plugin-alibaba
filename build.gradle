@@ -80,7 +80,7 @@ dependencies {
         exclude group: "com.aliyun", module: "aliyun-java-sdk-ecs"
     }
     constraints {
-        implementation("at.yawk.lz4:lz4-java:1.15.0") {
+        implementation("at.yawk.lz4:lz4-java:1.16.0") {
             because "Fixes the compression advisories affecting the SDK's LZ4 default"
         }
         implementation("com.alibaba:fastjson") {
@@ -97,8 +97,8 @@ configurations.configureEach {
         "org.apache.httpcomponents.core5:httpcore5:5.5.1",
         "org.apache.httpcomponents.core5:httpcore5-h2:5.5.1",
         // Security pin: the platform BOM resolves Jackson 2.21.1. Remove once the platform bumps Jackson to 2.21.7+.
-        "com.fasterxml.jackson.core:jackson-databind:2.23.0",
-        "com.fasterxml.jackson.core:jackson-core:2.23.0"
+        "com.fasterxml.jackson.core:jackson-databind:2.23.1",
+        "com.fasterxml.jackson.core:jackson-core:2.23.1"
     )
     // SEC-0369: platform BOM pins guava 33.4.8-jre, remove once it ships >= 33.7.2.
     resolutionStrategy.force "com.google.guava:guava:33.8.0-jre"
