@@ -65,7 +65,7 @@ dependencies {
     // SEC-2759 (CVE-2026-16723): the non-fastjson variant parses JSON with Gson, so com.alibaba:fastjson is no longer pulled in.
     implementation "com.aliyun.openservices:aliyun-log:0.6.168-non-fastjson.1"
     implementation "com.aliyun:fc20230330:4.8.4"
-    implementation "com.aliyun:ecs20140526:8.12.0"
+    implementation "com.aliyun:ecs20140526:8.12.1"
     implementation("com.aliyun.mns:aliyun-sdk-mns:2.0.0") {
         exclude group: "org.json", module: "json"
         exclude group: "org.jacoco", module: "org.jacoco.agent"
