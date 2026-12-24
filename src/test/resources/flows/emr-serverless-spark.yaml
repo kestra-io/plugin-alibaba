@@ -1,0 +1,34 @@
+id: emr_serverless_spark
+namespace: company.team
+
+inputs:
+  - id: workspace
+    type: STRING
+  - id: queue
+    type: STRING
+
+tasks:
+  - id: submit
+    type: io.kestra.plugin.alibaba.emr.SubmitJobRun
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    region: cn-hangzhou
+    workspaceId: "{{ inputs.workspace }}"
+    resourceQueueId: "{{ inputs.queue }}"
+    sql: "SELECT 1"
+    waitForCompletion: false
+    executionTimeoutSeconds: 600
+    sparkConf:
+      spark.executor.instances: "1"
+      spark.dynamicAllocation.enabled: "false"
+
+  - id: monitor
+    type: io.kestra.plugin.alibaba.emr.WaitForJobRun
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    region: cn-hangzhou
+    workspaceId: "{{ inputs.workspace }}"
+    jobRunId: "{{ outputs.submit.jobRunId }}"
+    pollInterval: PT5S
+    cancelOnKill: true
+    timeout: PT12M
