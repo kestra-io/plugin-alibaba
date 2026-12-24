@@ -1,6 +1,6 @@
 # How to use the Alibaba Cloud plugin
 
-This plugin integrates Kestra flows with Alibaba Cloud. It covers OSS file transfers, MaxCompute SQL, Simple Log Service (SLS) log ingestion, queries, and polling triggers, Function Compute (FC) invocations, Elastic Compute Service (ECS) instances, and Message Service (MNS) queues. See the [OSS Java SDK reference](https://www.alibabacloud.com/help/en/oss/developer-reference/oss-java-sdk/) for the underlying API.
+This plugin integrates Kestra flows with Alibaba Cloud. It covers OSS file transfers, MaxCompute SQL, Simple Log Service (SLS) log ingestion, queries, and polling triggers, Function Compute (FC) invocations, Elastic Compute Service (ECS) instances, EMR Serverless Spark jobs, and Message Service (MNS) queues. See the [OSS Java SDK reference](https://www.alibabacloud.com/help/en/oss/developer-reference/oss-java-sdk/) for the underlying API.
 
 ## Authentication
 
@@ -9,10 +9,10 @@ Every task needs an AccessKey pair, and a Security Token Service (STS) token whe
 - `accessKeyId`: the AccessKey ID.
 - `accessKeySecret`: the AccessKey secret.
 - `securityToken`: optional STS token.
-- `region`: the region ID, for example `cn-hangzhou`. Default endpoints are `https://oss-<region>.aliyuncs.com`, `https://service.<region>.maxcompute.aliyun.com/api`, `https://<region>.log.aliyuncs.com`, `https://<accountId>.<region>.fc.aliyuncs.com`, `https://ecs.<region>.aliyuncs.com`, and `https://<accountId>.mns.<region>.aliyuncs.com`. ECS and MNS tasks always require `region`.
+- `region`: the region ID, for example `cn-hangzhou`. Default endpoints are `https://oss-<region>.aliyuncs.com`, `https://service.<region>.maxcompute.aliyun.com/api`, `https://<region>.log.aliyuncs.com`, `https://<accountId>.<region>.fc.aliyuncs.com`, `https://ecs.<region>.aliyuncs.com`, and `https://<accountId>.mns.<region>.aliyuncs.com`. ECS, EMR and MNS tasks always require `region`.
 - `accountId`: your Alibaba Cloud account ID, required by Function Compute and MNS unless `endpointOverride` is set.
 - `endpointOverride`: optional URL that replaces the region-derived endpoint. OSS requires https unless `pathStyleAccess` is true. MaxCompute and SLS also accept explicit http URLs for local endpoints. For SLS, specify the full service endpoint, including the project hostname for private endpoints; an explicit port is preserved. Treat it as trusted input, because signed requests and the STS token are sent to it.
-- `proxy`: optional proxy (`type: HTTP`, `address`, `port`, and optionally `username` and `password`) used by every task and trigger. OSS, MNS and SLS only support HTTP proxies. Function Compute and ECS reject a username or password containing `:@/?#%`. MaxCompute supports a proxy without authentication only and fails when `username` or `password` is set. `type` defaults to `DIRECT`, which is rejected when an `address` is set. With wrong proxy credentials, the Function Compute and ECS SDK retries the same credentials about 20 times in one run (task retries multiply that), which can lock the proxy account.
+- `proxy`: optional proxy (`type: HTTP`, `address`, `port`, and optionally `username` and `password`) used by every task and trigger. OSS, MNS and SLS only support HTTP proxies. Function Compute, EMR and ECS reject a username or password containing `:@/?#%`. MaxCompute supports a proxy without authentication only and fails when `username` or `password` is set. `type` defaults to `DIRECT`, which is rejected when an `address` is set. With wrong proxy credentials, the Function Compute, EMR and ECS SDKs retry the same credentials about 20 times in one run (task retries multiply that), which can lock the proxy account.
 
 Role-based credentials (ECS instance roles and RAM roles) are not supported.
 
@@ -261,6 +261,50 @@ Reboots running instances.
 - Outputs: `requestId`, `instances`.
 
 If one instance of a `Start`, `Stop` or `Reboot` batch is rejected, the task fails and logs which instances were accepted, since the API has already acted on them.
+
+### `io.kestra.plugin.alibaba.emr.SubmitJobRun`
+
+Run a Spark job in an existing EMR Serverless Spark workspace. Set `region`, `workspaceId` and the queue name in `resourceQueueId`. Jobs consume cloud resources. The default endpoint is `https://emr-serverless-spark.<region>.aliyuncs.com`. Use only trusted HTTPS origins for `endpointOverride`. Plain HTTP is restricted to loopback for testing.
+
+| `codeType` | Job inputs |
+| --- | --- |
+| `SQL` (default) | Set `sql` to an inline statement or `entryPoint` to an OSS SQL file. |
+| `JAR` | Set `entryPoint` to an OSS JAR and `mainClass` to the application class. |
+| `PYTHON` | Set `entryPoint` to an OSS PySpark script. |
+
+For example, run an application from a bucket the workspace can read.
+
+```yaml
+id: emr_jar
+namespace: company.team
+tasks:
+  - id: submit
+    type: io.kestra.plugin.alibaba.emr.SubmitJobRun
+    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+    region: cn-hangzhou
+    workspaceId: w-example
+    resourceQueueId: batch
+    codeType: JAR
+    entryPoint: oss://example-bucket/jobs/app.jar
+    mainClass: com.example.Main
+    entryPointArguments: ["--date", "2026-01-01"]
+    sparkConf:
+      spark.executor.instances: "2"
+    executionTimeoutSeconds: 900
+```
+
+The driver and each executor default to one core and 4g of memory. Override these settings with `sparkConf`. Omit `releaseVersion` to let EMR choose the engine release. By default, retries of the same task run reuse the same `clientToken` to avoid duplicate submissions.
+
+The task waits for success by default and requests cancellation if killed while running. With `waitForCompletion: false`, it returns `jobRunId` and state `Submitted` as soon as EMR accepts the request. Once the task returns, the job runs independently. Use `executionTimeoutSeconds` to bound its runtime in EMR.
+
+### `io.kestra.plugin.alibaba.emr.WaitForJobRun`
+
+Set `region`, `workspaceId` and `jobRunId` (for example, `{{ outputs.submit.jobRunId }}`) to monitor an existing job. The default `pollInterval` is `PT10S`. Killing the wait leaves the job running unless `cancelOnKill` is true. Cancellation is best effort.
+
+Both tasks return `regionId`, `workspaceId`, `jobRunId`, `state` and, when available, `errorCode`. A failed or cancelled job fails the waiting task. The output describes the job and does not contain SQL result rows.
+
+Grant access to the workspace and queue and the [EMR Serverless Spark operations](https://www.alibabacloud.com/help/en/emr/emr-serverless-spark/developer-reference/api-emr-serverless-spark-2023-08-08-overview) used by the flow. Submission needs `StartJobRun`, polling needs `GetJobRun` and cancellation needs `CancelJobRun`.
 
 ### MNS message bodies and delivery
 

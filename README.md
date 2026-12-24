@@ -45,9 +45,12 @@
 - SLS: `Query` searches logs, `Push` ingests structured data, and `Trigger` consumes new logs with persisted shard cursors.
 - Function Compute: `Invoke` calls a serverless function synchronously or asynchronously.
 - ECS: `List` lists instances, and `Start`, `Stop` and `Reboot` change their state.
+- EMR Serverless Spark tasks submit SQL, JAR and PySpark jobs with `SubmitJobRun` and monitor existing runs with `WaitForJobRun`.
 - MNS: `Publish` and `Consume` send and receive queue messages; `Trigger` and `RealtimeTrigger` start flows when messages arrive.
 
 See [plugin documentation](src/main/resources/doc/io.kestra.plugin.alibaba.md) for connection options and examples.
+
+The [EMR Serverless Spark example flow](src/test/resources/flows/emr-serverless-spark.yaml) submits a billable SQL job and passes its ID to the waiting task. Cancellation requires a job ID. If the submission response is lost, check EMR before retrying. Set `executionTimeoutSeconds` to limit the job's runtime even if Kestra loses contact.
 
 ## Usage
 
