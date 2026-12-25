@@ -229,6 +229,8 @@ shadowJar {
         exclude(dependency('com.fasterxml.jackson.*:.*'))
         exclude(dependency('io.opentelemetry:.*'))
         exclude(dependency('org.slf4j:.*'))
+        // Provided by Kestra core.
+        exclude(dependency('org.bouncycastle:bcprov-jdk18on:.*'))
     }
     mergeServiceFiles()
     relocate "com.aliyun.odps", "io.kestra.plugin.alibaba.shaded.odps"
