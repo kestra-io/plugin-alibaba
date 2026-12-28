@@ -20,8 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
@@ -35,6 +33,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static io.kestra.core.models.property.Property.ofValue;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -219,35 +218,31 @@ class EmrTest {
     }
 
     @Test
-    void killDuringSubmissionCancelsTheReturnedJobEvenForAsyncSubmit() throws Exception {
+    void killDuringSubmissionCancelsTheReturnedJobEvenForAsyncSubmit() {
         assertSubmitCancelled(RequestMethod.POST, false);
         wireMock.verify(0, getRequestedFor(urlPathEqualTo(JOB)));
     }
 
     @Test
-    void killWhilePollingCancelsTheSubmittedJobOnce() throws Exception {
+    void killWhilePollingCancelsTheSubmittedJobOnce() {
         assertSubmitCancelled(RequestMethod.GET, true);
     }
 
-    private void assertSubmitCancelled(RequestMethod killOn, boolean wait) throws Exception {
+    private void assertSubmitCancelled(RequestMethod killOn, boolean wait) {
         wireMock.stubFor(post(urlPathEqualTo(JOBS)).willReturn(okJson(ACCEPTED)));
         wireMock.stubFor(get(urlPathEqualTo(JOB)).willReturn(okJson(job("Running"))));
         wireMock.stubFor(delete(urlPathEqualTo(JOB)).willReturn(okJson(ACCEPTED)));
         var task = submit().sql(ofValue("SELECT 1")).waitForCompletion(ofValue(wait)).build();
-        var cancelled = new CountDownLatch(1);
         // WireMock calls the listener before sending the response, including the first job ID.
         wireMock.addMockServiceRequestListener((request, response) -> {
             if (killOn.equals(request.getMethod())) {
                 task.kill();
                 task.kill();
-            } else if (RequestMethod.DELETE.equals(request.getMethod())) {
-                cancelled.countDown();
             }
         });
 
         assertThrows(InterruptedException.class, () -> task.run(runContextFactory.of(Map.of())));
-        assertThat(cancelled.await(5, TimeUnit.SECONDS), is(true));
-        wireMock.verify(1, deleteRequestedFor(urlPathEqualTo(JOB)).withQueryParam("regionId", equalTo("cn-hangzhou")));
+        assertCancelledOnce();
     }
 
     @Test
@@ -266,19 +261,23 @@ class EmrTest {
     }
 
     @Test
-    void killingAnOptedInWaitRequestsCancellation() throws Exception {
+    void killingAnOptedInWaitRequestsCancellation() {
         wireMock.stubFor(get(urlPathEqualTo(JOB)).willReturn(okJson(job("Running"))));
         wireMock.stubFor(delete(urlPathEqualTo(JOB)).willReturn(okJson(ACCEPTED)));
         var task = waitTask().cancelOnKill(ofValue(true)).build();
-        var cancelled = new CountDownLatch(1);
         wireMock.addMockServiceRequestListener((request, response) -> {
             if (RequestMethod.GET.equals(request.getMethod())) task.kill();
-            if (RequestMethod.DELETE.equals(request.getMethod())) cancelled.countDown();
         });
 
         assertThrows(InterruptedException.class, () -> task.run(runContextFactory.of(Map.of())));
-        assertThat(cancelled.await(5, TimeUnit.SECONDS), is(true));
-        wireMock.verify(1, deleteRequestedFor(urlPathEqualTo(JOB)));
+        assertCancelledOnce();
+    }
+
+    private void assertCancelledOnce() {
+        // WireMock invokes request listeners before recording the asynchronous DELETE in its journal.
+        var cancellation = deleteRequestedFor(urlPathEqualTo(JOB));
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> wireMock.verify(1, cancellation));
+        wireMock.verify(1, cancellation.withQueryParam("regionId", equalTo("cn-hangzhou")));
     }
 
     @Test
