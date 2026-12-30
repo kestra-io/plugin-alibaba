@@ -6,6 +6,8 @@ import io.kestra.core.models.flows.FlowSource;
 import io.kestra.core.models.flows.FlowWithSource;
 import io.kestra.core.models.flows.GenericFlow;
 import io.kestra.core.services.FlowService;
+import io.kestra.plugin.alibaba.emr.SubmitJobRun;
+import io.kestra.plugin.alibaba.emr.WaitForJobRun;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
@@ -78,8 +80,7 @@ class FlowValidationTest {
 
     @Test
     void allEmrPluginExamplesValidate() {
-        for (var type : List.of(io.kestra.plugin.alibaba.emr.SubmitJobRun.class,
-            io.kestra.plugin.alibaba.emr.WaitForJobRun.class)) {
+        for (var type : List.of(SubmitJobRun.class, WaitForJobRun.class)) {
             for (var example : type.getAnnotation(Plugin.class).examples()) {
                 validate(String.join("\n", example.code()));
             }

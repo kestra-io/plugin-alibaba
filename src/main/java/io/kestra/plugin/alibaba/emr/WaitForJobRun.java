@@ -20,7 +20,10 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @Schema(
     title = "Wait for an EMR Serverless Spark job",
-    description = "Poll an existing job until it finishes. The task fails if the job fails or is cancelled. By default, stopping the wait leaves the remote job running. Set `cancelOnKill: true` to request cancellation when the task is killed or times out."
+    description = """
+        Poll an existing job until it finishes. The task fails if the job fails or is cancelled.
+        By default, stopping the wait leaves the remote job running. Set `cancelOnKill: true` to request cancellation when the task is killed or times out.
+        """
 )
 @Plugin(
     examples = {
@@ -32,13 +35,28 @@ import lombok.experimental.SuperBuilder;
                 namespace: company.team
 
                 tasks:
+                  - id: submit
+                    type: io.kestra.plugin.alibaba.emr.SubmitJobRun
+                    accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
+                    accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
+                    region: cn-hangzhou
+                    workspaceId: w-example
+                    resourceQueueId: batch
+                    sql: "SELECT 1"
+                    sparkConf:
+                      spark.driver.cores: "1"
+                      spark.driver.memory: "4g"
+                      spark.executor.cores: "1"
+                      spark.executor.memory: "4g"
+                    waitForCompletion: false
+
                   - id: wait_for_job_run
                     type: io.kestra.plugin.alibaba.emr.WaitForJobRun
                     accessKeyId: "{{ secret('ALIBABA_ACCESS_KEY_ID') }}"
                     accessKeySecret: "{{ secret('ALIBABA_ACCESS_KEY_SECRET') }}"
                     region: cn-hangzhou
                     workspaceId: w-example
-                    jobRunId: jr-example
+                    jobRunId: "{{ outputs.submit.jobRunId }}"
                     pollInterval: PT15S
                     cancelOnKill: false
                     timeout: PT30M
@@ -49,14 +67,16 @@ import lombok.experimental.SuperBuilder;
 public class WaitForJobRun extends AbstractEmr {
     @Schema(
         title = "Job run ID",
-        description = "The ID of an existing EMR Serverless Spark job in this workspace, for example `{{ outputs.submit.jobRunId }}`."
+        description = """
+            The ID of an existing EMR Serverless Spark job in this workspace, for example `{{ outputs.submit.jobRunId }}`.
+            """
     )
     @NotNull
     @PluginProperty(group = "main")
     private Property<String> jobRunId;
 
     @Override
-    protected JobResult execute(RunContext runContext, SparkJob job) throws Exception {
+    protected Output execute(RunContext runContext, SparkJob job) throws Exception {
         job.attach(required(runContext, jobRunId, "jobRunId"));
         return job.awaitCompletion();
     }

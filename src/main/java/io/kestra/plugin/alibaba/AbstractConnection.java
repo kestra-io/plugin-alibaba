@@ -112,7 +112,7 @@ public abstract class AbstractConnection extends Task implements AlibabaConnecti
             throw new IllegalArgumentException("`endpointOverride` must be an http or https URL, got: " + rEndpointOverride);
         }
         if (scheme.equals("http")) {
-            runContext.logger().warn("`endpointOverride` uses plain http, credentials and data are sent unencrypted to {}", uri.getAuthority());
+            runContext.logger().warn("`endpointOverride` uses plain http, credentials and data are sent unencrypted to {}", uri.getHost());
         }
         return uri;
     }

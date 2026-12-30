@@ -264,7 +264,7 @@ If one instance of a `Start`, `Stop` or `Reboot` batch is rejected, the task fai
 
 ### `io.kestra.plugin.alibaba.emr.SubmitJobRun`
 
-Run a Spark job in an existing EMR Serverless Spark workspace. Set `region`, `workspaceId` and the queue name in `resourceQueueId`. Jobs consume cloud resources. The default endpoint is `https://emr-serverless-spark.<region>.aliyuncs.com`. Use only trusted HTTPS origins for `endpointOverride`. Plain HTTP is restricted to loopback for testing.
+Run a Spark job in an existing EMR Serverless Spark workspace. Set `region`, `workspaceId` and the queue name in `resourceQueueId`. Jobs consume cloud resources. The default endpoint is `https://emr-serverless-spark.<region>.aliyuncs.com`. Use a trusted HTTPS endpoint for `endpointOverride`. HTTP sends credentials and data in clear text.
 
 | `codeType` | Job inputs |
 | --- | --- |
@@ -290,19 +290,25 @@ tasks:
     mainClass: com.example.Main
     entryPointArguments: ["--date", "2026-01-01"]
     sparkConf:
+      spark.driver.cores: "1"
+      spark.driver.memory: "4g"
+      spark.executor.cores: "1"
+      spark.executor.memory: "4g"
       spark.executor.instances: "2"
-    executionTimeoutSeconds: 900
+    executionTimeout: PT15M
 ```
 
-The driver and each executor default to one core and 4g of memory. Override these settings with `sparkConf`. Omit `releaseVersion` to let EMR choose the engine release. By default, retries of the same task run reuse the same `clientToken` to avoid duplicate submissions.
+The task sends only the settings you provide in `sparkConf`. EMR can reject a submission that omits driver or executor cores or memory. The example sets all four explicitly. Adjust them for your workload and queue. Omit `releaseVersion` to let EMR select the engine.
 
-The task waits for success by default and requests cancellation if killed while running. With `waitForCompletion: false`, it returns `jobRunId` and state `Submitted` as soon as EMR accepts the request. Once the task returns, the job runs independently. Use `executionTimeoutSeconds` to bound its runtime in EMR.
+By default, submissions in the same task run attempt reuse a `clientToken`. A Kestra retry generates a new token so it can start a new job. If you lose the submission response, check EMR before retrying. Set an explicit token to deduplicate submissions across attempts.
+
+The task waits for success by default and requests cancellation if killed while running. With `waitForCompletion: false`, it returns `jobRunId` and state `Submitted` as soon as EMR accepts the request. Once the task returns, the job runs independently. Use `executionTimeout` to bound its runtime in EMR.
 
 ### `io.kestra.plugin.alibaba.emr.WaitForJobRun`
 
 Set `region`, `workspaceId` and `jobRunId` (for example, `{{ outputs.submit.jobRunId }}`) to monitor an existing job. The default `pollInterval` is `PT10S`. Killing the wait leaves the job running unless `cancelOnKill` is true. Cancellation is best effort.
 
-Both tasks return `regionId`, `workspaceId`, `jobRunId`, `state` and, when available, `errorCode`. A failed or cancelled job fails the waiting task. The output describes the job and does not contain SQL result rows.
+Both tasks return `jobRunId`, `state` and, when available, `errorCode`. A failed or cancelled job fails the waiting task. Check the failure message and Spark driver log for details. A poll retries up to three times on HTTP 5xx or I/O errors, waiting `pollInterval` between attempts. The output describes the job and does not contain SQL result rows.
 
 Grant access to the workspace and queue and the [EMR Serverless Spark operations](https://www.alibabacloud.com/help/en/emr/emr-serverless-spark/developer-reference/api-emr-serverless-spark-2023-08-08-overview) used by the flow. Submission needs `StartJobRun`, polling needs `GetJobRun` and cancellation needs `CancelJobRun`.
 

@@ -17,8 +17,12 @@ tasks:
     resourceQueueId: "{{ inputs.queue }}"
     sql: "SELECT 1"
     waitForCompletion: false
-    executionTimeoutSeconds: 600
+    executionTimeout: PT10M
     sparkConf:
+      spark.driver.cores: "1"
+      spark.driver.memory: "4g"
+      spark.executor.cores: "1"
+      spark.executor.memory: "4g"
       spark.executor.instances: "1"
       spark.dynamicAllocation.enabled: "false"
 

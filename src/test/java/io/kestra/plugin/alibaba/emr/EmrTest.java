@@ -9,6 +9,7 @@ import io.kestra.core.models.tasks.RunnableTaskException;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.plugin.alibaba.AbstractConnection;
+import io.kestra.plugin.alibaba.emr.SubmitJobRun.CodeType;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
@@ -76,10 +79,8 @@ class EmrTest {
             .clientToken(ofValue("token-1"))
             .build().run(runContextFactory.of(Map.of("value", 42, "token", "sts-token")));
 
-        assertThat(output.regionId(), is("cn-hangzhou"));
-        assertThat(output.workspaceId(), is("w-demo"));
-        assertThat(output.jobRunId(), is("jr-1"));
-        assertThat(output.state(), is("Success"));
+        assertThat(output.getJobRunId(), is("jr-1"));
+        assertThat(output.getState(), is("Success"));
         var requests = wireMock.findAll(postRequestedFor(urlPathEqualTo(JOBS))
             .withHeader("x-acs-security-token", equalTo("sts-token"))
             .withQueryParam("regionId", equalTo("cn-hangzhou")));
@@ -98,7 +99,7 @@ class EmrTest {
             assertThat(settings.put(item.path("configItemKey").asText(), item.path("configItemValue").asText()), nullValue());
         }
         assertThat(settings.get("spark.driver.cores"), is("2"));
-        assertThat(settings.get("spark.executor.memory"), is("4g"));
+        assertThat(settings.size(), is(1));
         wireMock.verify(1, getRequestedFor(urlPathEqualTo(JOB)).withHeader("x-acs-security-token", equalTo("sts-token")));
         assertThat(wireMock.getAllServeEvents(), hasSize(2));
     }
@@ -106,7 +107,7 @@ class EmrTest {
     @Test
     void runsSqlFromOssWithAServiceTimeout() throws Exception {
         wireMock.stubFor(post(urlPathEqualTo(JOBS)).willReturn(okJson(ACCEPTED)));
-        submit().entryPoint(ofValue("oss://jobs/script.sql")).executionTimeoutSeconds(ofValue(600))
+        submit().entryPoint(ofValue("oss://jobs/script.sql")).executionTimeout(ofValue(Duration.ofMinutes(10)))
             .waitForCompletion(ofValue(false)).build().run(runContextFactory.of(Map.of()));
 
         wireMock.verify(1, postRequestedFor(urlPathEqualTo(JOBS)).withRequestBody(equalToJson("""
@@ -115,20 +116,20 @@ class EmrTest {
     }
 
     @Test
-    void submitsJarWithoutPollingAndReusesClientTokenOnRetry() throws Exception {
+    void submitsJarWithoutPollingAndReusesClientTokenWithinAnAttempt() throws Exception {
         wireMock.stubFor(post(urlPathEqualTo(JOBS)).inScenario("retry").whenScenarioStateIs(STARTED)
             .willReturn(okJson("{\"Code\":\"ServiceUnavailable\",\"Message\":\"Try again\"}").withStatus(503))
             .willSetStateTo("retry"));
         wireMock.stubFor(post(urlPathEqualTo(JOBS)).inScenario("retry").whenScenarioStateIs("retry")
             .willReturn(okJson(ACCEPTED)));
-        var task = submit().codeType(ofValue("JAR")).entryPoint(ofValue("oss://jobs/app.jar"))
+        var task = submit().codeType(ofValue(CodeType.JAR)).entryPoint(ofValue("oss://jobs/app.jar"))
             .mainClass(ofValue("example.Main")).waitForCompletion(ofValue(false)).build();
         var context = runContextFactory.of(Map.of("execution", Map.of("id", "exec-1"), "taskrun", Map.of("id", "task-1")));
 
         assertThrows(IllegalStateException.class, () -> task.run(context));
         var output = task.run(context);
-        assertThat(output.state(), is("Submitted"));
-        assertThat(output.jobRunId(), is("jr-1"));
+        assertThat(output.getState(), is("Submitted"));
+        assertThat(output.getJobRunId(), is("jr-1"));
         var requests = wireMock.findAll(postRequestedFor(urlPathEqualTo(JOBS)).withRequestBody(equalToJson("""
             {"codeType":"JAR","jobDriver":{"sparkSubmit":{
                 "entryPoint":"oss://jobs/app.jar","sparkSubmitParameters":"--class example.Main"}}}
@@ -136,14 +137,30 @@ class EmrTest {
         assertThat(requests, hasSize(2));
         var first = JacksonMapper.ofJson().readTree(requests.getFirst().getBody());
         assertThat(first.path("clientToken").asText().isBlank(), is(false));
+        assertThat(first.has("configurationOverrides"), is(false));
         assertThat(first, is(JacksonMapper.ofJson().readTree(requests.getLast().getBody())));
         wireMock.verify(0, getRequestedFor(urlPathEqualTo(JOB)));
     }
 
     @Test
+    void generatesANewClientTokenForEachKestraRetry() throws Exception {
+        wireMock.stubFor(post(urlPathEqualTo(JOBS)).willReturn(okJson(ACCEPTED)));
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var context = runContextFactory.of(Map.of("execution", Map.of("id", "exec-1"),
+                "taskrun", Map.of("id", "task-1", "attemptsCount", attempt)));
+            submit().sql(ofValue("SELECT 1")).waitForCompletion(ofValue(false)).build().run(context);
+        }
+        var requests = wireMock.findAll(postRequestedFor(urlPathEqualTo(JOBS)));
+        assertThat(requests, hasSize(2));
+        var first = JacksonMapper.ofJson().readTree(requests.getFirst().getBody()).path("clientToken");
+        var second = JacksonMapper.ofJson().readTree(requests.getLast().getBody()).path("clientToken");
+        assertThat(first, not(is(second)));
+    }
+
+    @Test
     void preservesPySparkArgumentsIncludingSpaces() throws Exception {
         wireMock.stubFor(post(urlPathEqualTo(JOBS)).willReturn(okJson(ACCEPTED)));
-        submit().codeType(ofValue("PYTHON")).entryPoint(ofValue("oss://jobs/app.py"))
+        submit().codeType(ofValue(CodeType.PYTHON)).entryPoint(ofValue("oss://jobs/app.py"))
             .entryPointArguments(ofValue(List.of("--name", "two words")))
             .waitForCompletion(ofValue(false))
             .build().run(runContextFactory.of(Map.of()));
@@ -164,9 +181,74 @@ class EmrTest {
         var output = waitTask().jobRunId(Property.ofExpression("{{ outputs.submit.jobRunId }}")).build()
             .run(runContextFactory.of(Map.of("outputs", Map.of("submit", Map.of("jobRunId", "jr-1")))));
 
-        assertThat(output.state(), is("Success"));
+        assertThat(output.getState(), is("Success"));
         wireMock.verify(2, getRequestedFor(urlPathEqualTo(JOB)).withQueryParam("regionId", equalTo("cn-hangzhou")));
         wireMock.verify(0, postRequestedFor(urlPathEqualTo(JOBS)));
+    }
+
+    @Test
+    void failsOnAnUnknownStateWithoutPollingForever() {
+        wireMock.stubFor(get(urlPathEqualTo(JOB)).willReturn(okJson(job("Unexpected"))));
+        var failure = assertThrows(RunnableTaskException.class,
+            () -> waitTask().build().run(runContextFactory.of(Map.of())));
+
+        assertThat(failure.getMessage(), containsString("Unexpected"));
+        assertThat(((AbstractEmr.Output) failure.getOutput()).getJobRunId(), is("jr-1"));
+        wireMock.verify(1, getRequestedFor(urlPathEqualTo(JOB)));
+    }
+
+    @Test
+    void waitsForCancellationToFinish() {
+        wireMock.stubFor(get(urlPathEqualTo(JOB)).inScenario("cancel").whenScenarioStateIs(STARTED)
+            .willReturn(okJson(job("Cancelling"))).willSetStateTo("finished"));
+        wireMock.stubFor(get(urlPathEqualTo(JOB)).inScenario("cancel").whenScenarioStateIs("finished")
+            .willReturn(okJson(job("Cancelled"))));
+
+        var failure = assertThrows(RunnableTaskException.class,
+            () -> waitTask().build().run(runContextFactory.of(Map.of())));
+
+        assertThat(((AbstractEmr.Output) failure.getOutput()).getState(), is("Cancelled"));
+        wireMock.verify(2, getRequestedFor(urlPathEqualTo(JOB)));
+    }
+
+    @Test
+    void retriesTransientPollingErrorsWithoutResubmitting() throws Exception {
+        wireMock.stubFor(post(urlPathEqualTo(JOBS)).willReturn(okJson(ACCEPTED)));
+        wireMock.stubFor(get(urlPathEqualTo(JOB)).inScenario("poll").whenScenarioStateIs(STARTED)
+            .willReturn(okJson("{\"Code\":\"ServiceUnavailable\"}").withStatus(503)).willSetStateTo("ready"));
+        wireMock.stubFor(get(urlPathEqualTo(JOB)).inScenario("poll").whenScenarioStateIs("ready")
+            .willReturn(okJson(job("Success"))));
+
+        var output = submit().sql(ofValue("SELECT 1")).build().run(runContextFactory.of(Map.of()));
+
+        assertThat(output.getState(), is("Success"));
+        wireMock.verify(1, postRequestedFor(urlPathEqualTo(JOBS)));
+        wireMock.verify(2, getRequestedFor(urlPathEqualTo(JOB)));
+    }
+
+    @Test
+    void recoversFromAReadTimeoutWhilePolling() throws Exception {
+        wireMock.stubFor(get(urlPathEqualTo(JOB)).inScenario("slow").whenScenarioStateIs(STARTED)
+            .willReturn(okJson(job("Failed")).withFixedDelay(1500)).willSetStateTo("ready"));
+        wireMock.stubFor(get(urlPathEqualTo(JOB)).inScenario("slow").whenScenarioStateIs("ready")
+            .willReturn(okJson(job("Success"))));
+
+        var output = waitTask().timeout(ofValue(Duration.ofSeconds(1))).build().run(runContextFactory.of(Map.of()));
+
+        assertThat(output.getState(), is("Success"));
+        wireMock.verify(2, getRequestedFor(urlPathEqualTo(JOB)));
+    }
+
+    @Test
+    void stopsAfterThreeConsecutivePollRetries() {
+        wireMock.stubFor(get(urlPathEqualTo(JOB))
+            .willReturn(okJson("{\"Code\":\"ServiceUnavailable\"}").withStatus(503)));
+
+        var failure = assertThrows(IllegalStateException.class,
+            () -> waitTask().build().run(runContextFactory.of(Map.of())));
+
+        assertThat(failure.getMessage(), containsString("503"));
+        wireMock.verify(4, getRequestedFor(urlPathEqualTo(JOB)));
     }
 
     @Test
@@ -175,27 +257,32 @@ class EmrTest {
         for (var state : List.of("Failed", "Cancelled", "CancelFailed")) {
             wireMock.stubFor(get(urlPathEqualTo(JOB)).willReturn(okJson("""
                 {"jobRun":{"jobRunId":"jr-1","workspaceId":"w-demo","state":"%s",
-                  "stateChangeReason":{"code":"JobStopped","message":"private data"}}}
+                  "stateChangeReason":{"code":"JobStopped","message":"Job timed out at https://user:private@example.com"}}}
                 """.formatted(state))));
             var failure = assertThrows(RunnableTaskException.class, () -> waitTask().build().run(context));
-            var output = (JobResult) failure.getOutput();
-            assertThat(output.jobRunId(), is("jr-1"));
-            assertThat(output.state(), is(state));
-            assertThat(output.errorCode(), is("JobStopped"));
-            assertThat(failure.getMessage(), not(containsString("private data")));
+            var output = (AbstractEmr.Output) failure.getOutput();
+            assertThat(output.getJobRunId(), is("jr-1"));
+            assertThat(output.getState(), is(state));
+            assertThat(output.getErrorCode(), is("JobStopped"));
+            assertThat(failure.getMessage(), containsString("Job timed out"));
+            assertThat(failure.getMessage(), containsString("driver log"));
+            assertThat(failure.getMessage(), not(containsString("user:private")));
         }
     }
 
     @Test
-    void hidesApiErrorDetailsAndDoesNotRetryForbiddenRequests() {
+    void redactsApiErrorsAndDoesNotRetryForbiddenRequests() {
         wireMock.stubFor(get(urlPathEqualTo(JOB)).willReturn(okJson("""
-            {"Code":"Forbidden.RAM","Message":"private user data","RequestId":"req-2"}
+            {"Code":"Forbidden.RAM","Message":"Denied via https://user:private@example.com","RequestId":"req-2"}
             """).withStatus(403)));
         var failure = assertThrows(IllegalStateException.class, () -> waitTask().build().run(runContextFactory.of(Map.of())));
 
         assertThat(failure.getMessage(), containsString("Forbidden.RAM"));
-        assertThat(failure.getMessage(), not(containsString("private user data")));
-        assertThat(failure.getCause(), nullValue());
+        assertThat(failure.getMessage(), containsString("RAM permission"));
+        assertThat(failure.getMessage(), containsString("Denied via"));
+        assertThat(failure.getMessage(), not(containsString("user:private")));
+        assertThat(failure.getCause().getMessage(), containsString("Denied via"));
+        assertThat(failure.getCause().getMessage(), not(containsString("user:private")));
         wireMock.verify(1, getRequestedFor(urlPathEqualTo(JOB)));
     }
 
@@ -204,13 +291,14 @@ class EmrTest {
         var context = runContextFactory.of(Map.of());
         assertThrows(IllegalArgumentException.class, () -> submit().sql(ofValue("SELECT 1"))
             .entryPoint(ofValue("oss://jobs/app.sql")).build().run(context));
-        assertThrows(IllegalArgumentException.class, () -> submit().codeType(ofValue("JAR"))
+        assertThrows(IllegalArgumentException.class, () -> submit().codeType(ofValue(CodeType.JAR))
             .entryPoint(ofValue("oss://jobs/app.jar")).build().run(context));
-        assertThrows(IllegalArgumentException.class, () -> submit().codeType(ofValue("PYTHON"))
+        assertThrows(IllegalArgumentException.class, () -> submit().codeType(ofValue(CodeType.PYTHON))
             .entryPoint(ofValue("file:///app.py")).build().run(context));
-        assertThrows(IllegalArgumentException.class, () -> waitTask().jobRunId(ofValue("../other")).build().run(context));
+        assertThrows(IllegalArgumentException.class, () -> submit().sql(ofValue("SELECT 1"))
+            .executionTimeout(ofValue(Duration.ofMillis(999))).build().run(context));
         assertThrows(IllegalArgumentException.class, () -> waitTask().pollInterval(ofValue(Duration.ZERO)).build().run(context));
-        assertThrows(IllegalArgumentException.class, () -> waitTask().endpointOverride(ofValue("http://example.com")).build().run(context));
+        assertThrows(IllegalArgumentException.class, () -> waitTask().endpointOverride(ofValue("ftp://example.com")).build().run(context));
         var error = assertThrows(IllegalArgumentException.class, () ->
             waitTask().endpointOverride(ofValue("https://user:password@example.com")).build().run(context));
         assertThat(error.getMessage(), not(containsString("password")));
@@ -278,6 +366,32 @@ class EmrTest {
         var cancellation = deleteRequestedFor(urlPathEqualTo(JOB));
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> wireMock.verify(1, cancellation));
         wireMock.verify(1, cancellation.withQueryParam("regionId", equalTo("cn-hangzhou")));
+    }
+
+    @Test
+    void killReturnsBeforeADelayedCancellationResponse() throws Exception {
+        wireMock.stubFor(get(urlPathEqualTo(JOB)).willReturn(okJson(job("Running"))));
+        wireMock.stubFor(delete(urlPathEqualTo(JOB)).willReturn(okJson(ACCEPTED)));
+        var task = waitTask().cancelOnKill(ofValue(true)).build();
+        var received = new CompletableFuture<Void>();
+        var respond = new CompletableFuture<Void>();
+        wireMock.addMockServiceRequestListener((request, response) -> {
+            if (RequestMethod.GET.equals(request.getMethod())) task.kill();
+            if (RequestMethod.DELETE.equals(request.getMethod())) {
+                received.complete(null);
+                respond.orTimeout(5, TimeUnit.SECONDS).join();
+            }
+        });
+
+        try {
+            assertThrows(InterruptedException.class, () -> task.run(runContextFactory.of(Map.of())));
+            received.get(5, TimeUnit.SECONDS);
+            task.kill();
+            assertThat(respond.isDone(), is(false));
+        } finally {
+            respond.complete(null);
+        }
+        assertCancelledOnce();
     }
 
     @Test

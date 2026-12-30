@@ -50,7 +50,7 @@
 
 See [plugin documentation](src/main/resources/doc/io.kestra.plugin.alibaba.md) for connection options and examples.
 
-The [EMR Serverless Spark example flow](src/test/resources/flows/emr-serverless-spark.yaml) submits a billable SQL job and passes its ID to the waiting task. Cancellation requires a job ID. If the submission response is lost, check EMR before retrying. Set `executionTimeoutSeconds` to limit the job's runtime even if Kestra loses contact.
+The [EMR Serverless Spark example flow](src/test/resources/flows/emr-serverless-spark.yaml) submits a billable SQL job and passes its ID to the waiting task. Cancellation requires a job ID. If the submission response is lost, check EMR before retrying. Set `executionTimeout` to limit the job's runtime even if Kestra loses contact.
 
 ## Usage
 
