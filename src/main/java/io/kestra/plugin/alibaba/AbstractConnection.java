@@ -63,9 +63,9 @@ public abstract class AbstractConnection extends Task implements AlibabaConnecti
         description = """
             Optional proxy used to reach the service, for example an authenticated corporate proxy.
             Set `type: HTTP` together with `address` and `port`; `type` defaults to `DIRECT`, which is rejected when an `address` is set so that traffic never silently bypasses the proxy.
-            `username` and `password` enable Basic proxy authentication; they are supported for OSS, MNS, SLS, Function Compute and ECS, but not for MaxCompute, which only works with a proxy without authentication.
-            OSS, MNS and SLS only support `HTTP`. For Function Compute and ECS, a username or password containing one of `:@/?#%` is rejected.
-            With wrong proxy credentials, the Function Compute and ECS SDK retries the same credentials about 20 times in one run (task retries multiply that), which can lock the proxy account.
+            `username` and `password` enable Basic proxy authentication for OSS, MNS, SLS, Function Compute, EMR and ECS. MaxCompute supports only proxies without authentication.
+            OSS, MNS and SLS only support `HTTP`. For Function Compute, EMR and ECS, a username or password containing one of `:@/?#%` is rejected.
+            With wrong proxy credentials, the Function Compute, EMR and ECS SDKs retry the same credentials about 20 times in one run (task retries multiply that), which can lock the proxy account.
             """
     )
     @PluginProperty(group = "connection")
@@ -112,7 +112,7 @@ public abstract class AbstractConnection extends Task implements AlibabaConnecti
             throw new IllegalArgumentException("`endpointOverride` must be an http or https URL, got: " + rEndpointOverride);
         }
         if (scheme.equals("http")) {
-            runContext.logger().warn("`endpointOverride` uses plain http, credentials and data are sent unencrypted to {}", uri.getAuthority());
+            runContext.logger().warn("`endpointOverride` uses plain http, credentials and data are sent unencrypted to {}", uri.getHost());
         }
         return uri;
     }
